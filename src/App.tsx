@@ -6,6 +6,7 @@ import MainPage from './pages/MainPage';
 import LogPage from './pages/LogPage';
 import TracksPage from './pages/TracksPage';
 import HistoryPage from './pages/HistoryPage';
+import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 
 function LandingRoute() {
   const { isAuthenticated } = useCarry();
@@ -25,6 +26,7 @@ export default function App() {
       <Route path="/log/:date" element={<ProtectedRoute><LogPage /></ProtectedRoute>} />
       <Route path="/history" element={<ProtectedRoute><HistoryPage /></ProtectedRoute>} />
       <Route path="/tracks" element={<ProtectedRoute><TracksPage /></ProtectedRoute>} />
+      <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </div>;

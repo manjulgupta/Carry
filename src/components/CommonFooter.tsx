@@ -1,5 +1,6 @@
 import { Check, Copy, MessageCircle } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { FEEDBACK_FORM_URL } from '../config';
 
 const inviteText = 'Stopped losing 30 mins every morning figuring out where I left off. Using Carry — a minimalist daily work log + next-day planner that saves straight to your own Google Drive: ';
@@ -22,5 +23,6 @@ export default function CommonFooter() {
       </div>
     </div>
     <p className="mx-auto max-w-xs text-xs leading-5 text-[#6B6A65] dark:text-[#8A8F98]">Built for builders who hate starting cold. Zero trackers — your Drive, your thread.</p>
+    <Link className="inline-flex min-h-[40px] items-center text-xs text-[#6B6A65] underline decoration-[#BDB9AF] underline-offset-4 dark:text-[#8A8F98]" to="/privacy-policy">Privacy Policy</Link>
   </footer>;
 }

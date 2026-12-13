@@ -1,8 +1,9 @@
-import { ArrowLeft, Check, ClipboardList, Plus } from 'lucide-react';
+import { Check, ClipboardList, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import BottomSheet from '../components/BottomSheet';
 import CommonFooter from '../components/CommonFooter';
+import PageHeader from '../components/PageHeader';
 import { taskPath, useCarry } from '../context/CarryContext';
 import type { LogEntry, PlanEntry } from '../types';
 import { addDays, isValidDateKey, parseLocalDateKey, toLocalDateKey } from '../utils/dateUtils';
@@ -52,7 +53,7 @@ export default function LogPage() {
   const entryCard = (entry: PlanEntry | LogEntry, onClick: () => void, linked = false) => <button key={entry.id} onClick={onClick} className="min-h-[54px] w-full rounded-xl border border-[#E6E4DD] bg-white p-3 text-left shadow-sm hover:bg-[#F1EFEA] dark:border-zinc-800 dark:bg-[#13151A] dark:hover:bg-[#1C1F26]"><div className="flex items-center gap-2"><span className="truncate text-sm font-semibold">{entry.taskPath.split(' > ').slice(-1)[0]}</span>{linked && <span className="ml-auto shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-600 dark:text-emerald-400">Logged <Check className="inline" size={12} /></span>}</div><p className="mt-1 line-clamp-1 text-sm text-[#6B6A65] dark:text-[#8A8F98]">{entry.note || 'No note'}</p></button>;
 
   return <main className="min-h-[100dvh] overflow-y-auto pb-6">
-    <header className="sticky top-0 z-20 flex min-h-14 items-center gap-2 border-b border-[#E6E4DD] bg-[#FAF9F6]/95 px-4 backdrop-blur dark:border-zinc-800 dark:bg-[#0B0C0E]/95"><button onClick={() => navigate('/app')} className="flex min-h-[40px] items-center gap-1 text-sm font-medium"><ArrowLeft size={16} /> Home</button><h1 className="truncate text-sm font-semibold">Logs of {formatDate(date)}</h1></header>
+    <PageHeader title={`Logs of ${formatDate(date)}`} />
     <div className="space-y-7 px-4 pt-4">
       <section className="flex min-h-[52px] items-center justify-between gap-3 rounded-2xl border border-[#E6E4DD] bg-white p-3 dark:border-zinc-800 dark:bg-[#13151A]"><span className="text-sm font-medium">Mark day as Holiday 🏖️</span><button aria-pressed={isHoliday} onClick={() => setHoliday(date, !isHoliday)} className={`min-h-[32px] w-12 rounded-full p-1 transition ${isHoliday ? 'bg-amber-500' : 'bg-[#D6D3CA] dark:bg-zinc-700'}`}><span className={`block h-6 w-6 rounded-full bg-white transition ${isHoliday ? 'translate-x-4' : ''}`} /></button></section>
       {isHoliday ? <div className="rounded-2xl bg-amber-500/15 p-4 text-sm leading-6 text-amber-700 dark:text-amber-400">Marked as Holiday — your streak is protected. You can still plan tomorrow below.</div> : <>

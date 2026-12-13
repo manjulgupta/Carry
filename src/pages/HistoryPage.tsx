@@ -1,7 +1,7 @@
-import { ArrowLeft, Download, FileJson, FileText, Folder, ListTodo } from 'lucide-react';
+import { Download, FileJson, FileText, Folder, ListTodo } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import CommonFooter from '../components/CommonFooter';
+import PageHeader from '../components/PageHeader';
 import { useCarry } from '../context/CarryContext';
 import type { LogEntry, TreeNode } from '../types';
 import { toLocalDateKey } from '../utils/dateUtils';
@@ -87,7 +87,6 @@ function ChecklistNode({ node, nodes, selected, onToggle }: { node: TreeNode; no
 }
 
 export default function HistoryPage() {
-  const navigate = useNavigate();
   const { data } = useCarry();
   const nodes = data.nodes;
   const allIds = useMemo(() => Object.keys(nodes), [nodes]);
@@ -145,7 +144,7 @@ export default function HistoryPage() {
   }, [fetched, grouping]);
 
   return <main className="min-h-[100dvh] overflow-y-auto pb-6">
-    <header className="sticky top-0 z-20 flex min-h-14 items-center gap-2 border-b border-[#E6E4DD] bg-[#FAF9F6]/95 px-4 backdrop-blur dark:border-zinc-800 dark:bg-[#0B0C0E]/95"><button onClick={() => navigate('/app')} className="flex min-h-[40px] items-center gap-1 text-sm font-medium"><ArrowLeft size={16} /> Home</button><h1 className="truncate text-sm font-semibold">History & Export</h1></header>
+    <PageHeader title="History & Export" />
     <div className="space-y-6 px-4 pt-4">
       <section><div className="mb-2 flex items-center justify-between"><h2 className="text-base font-semibold">Tracks & Tasks</h2><label className="flex min-h-[40px] items-center gap-2 text-sm font-medium"><input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? new Set() : new Set(allIds))} className="h-4 w-4" />Select All</label></div><div className="max-h-64 overflow-y-auto rounded-2xl border border-[#E6E4DD] bg-white p-2 dark:border-zinc-800 dark:bg-[#13151A]">{roots.length ? roots.map((node) => <ChecklistNode key={node.id} node={node} nodes={nodes} selected={selected} onToggle={toggleNode} />) : <p className="p-3 text-sm text-[#6B6A65] dark:text-[#8A8F98]">Create tracks and tasks to filter history.</p>}</div></section>
       <section><h2 className="mb-2 text-base font-semibold">Date range</h2><div className="grid grid-cols-2 gap-2"><label className="text-sm font-medium">From<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="mt-1 min-h-[44px] w-full rounded-xl border border-[#E6E4DD] bg-transparent px-3 text-base dark:border-zinc-800" /></label><label className="text-sm font-medium">To<input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="mt-1 min-h-[44px] w-full rounded-xl border border-[#E6E4DD] bg-transparent px-3 text-base dark:border-zinc-800" /></label></div>{from > to && <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">From must be on or before To.</p>}</section>
