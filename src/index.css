@@ -1,0 +1,11 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { background: #FAF9F6; }
+  html.dark { background: #0B0C0E; }
+  body { @apply m-0 min-w-[320px] bg-[#FAF9F6] text-[#191918] antialiased dark:bg-[#0B0C0E] dark:text-[#F3F4F6]; }
+  button, input, select, textarea { font: inherit; }
+  input, select, textarea { @apply text-base; }
+}

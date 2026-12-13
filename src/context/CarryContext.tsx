@@ -1,0 +1,381 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { GOOGLE_CLIENT_ID } from '../config';
+import { clearDriveAccessToken, hasDriveAccessToken, reconnectGoogleDrive, signInWithGoogle, uploadDriveData } from '../services/driveService';
+import type { CarryDatabase, DayRecord, LogEntry, NodeStatus, NodeType, PlanEntry, StreakStats, SyncStatus, TreeNode } from '../types';
+import { calculateStreaks, emptyDay, toLocalDateKey } from '../utils/dateUtils';
+
+const CACHE_KEY = 'carry_data_cache';
+const SESSION_KEY = 'carry_session';
+const DRIVE_FILE_ID_KEY = 'carry_drive_file_id';
+const DEMO_NOTICE_KEY = 'carry_demo_notice_dismissed';
+const now = () => new Date().toISOString();
+const makeId = () => crypto.randomUUID();
+
+export function createInitialDatabase(userName = '', userEmail = '', userInitials = ''): CarryDatabase {
+  const timestamp = now();
+  return {
+    schemaVersion: 1,
+    meta: { appName: 'Carry', userName, userEmail, userInitials, createdAt: timestamp, lastLoginAt: timestamp, updatedAt: timestamp },
+    nodes: {},
+    days: {},
+  };
+}
+
+function readCache(): CarryDatabase {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null') as CarryDatabase | null;
+    if (parsed?.schemaVersion === 1 && parsed.meta && parsed.nodes && parsed.days) return parsed;
+  } catch { /* start clean when an old cache cannot be parsed */ }
+  return createInitialDatabase();
+}
+
+function readInitialAuthState(): {
+  data: CarryDatabase;
+  isAuthenticated: boolean;
+  syncStatus: SyncStatus;
+  fileId: string | null;
+  showDemoNotice: boolean;
+  cleanupKeys: string[];
+} {
+  const session = localStorage.getItem(SESSION_KEY);
+  const fileId = localStorage.getItem(DRIVE_FILE_ID_KEY);
+  const cached = readCache();
+
+  if (session === 'local_demo') {
+    if (!GOOGLE_CLIENT_ID) {
+      const demoData = cached.meta.userName ? cached : createInitialDatabase('Demo Builder', '', 'DB');
+      return {
+        data: demoData,
+        isAuthenticated: true,
+        syncStatus: 'local_demo',
+        fileId: null,
+        showDemoNotice: !localStorage.getItem(DEMO_NOTICE_KEY),
+        cleanupKeys: [],
+      };
+    }
+    const isDemoCache = cached.meta.userEmail === '' && cached.meta.userName === 'Demo Builder';
+    return {
+      data: createInitialDatabase(),
+      isAuthenticated: false,
+      syncStatus: 'synced',
+      fileId: null,
+      showDemoNotice: false,
+      cleanupKeys: isDemoCache ? [SESSION_KEY, DRIVE_FILE_ID_KEY, CACHE_KEY] : [SESSION_KEY, DRIVE_FILE_ID_KEY],
+    };
+  }
+
+  if (session === 'google') {
+    if (GOOGLE_CLIENT_ID && fileId && cached.meta.userName) {
+      return {
+        data: cached,
+        isAuthenticated: true,
+        syncStatus: hasDriveAccessToken() ? 'synced' : 'token_expired',
+        fileId,
+        showDemoNotice: false,
+        cleanupKeys: [],
+      };
+    }
+    return {
+      data: createInitialDatabase(),
+      isAuthenticated: false,
+      syncStatus: 'synced',
+      fileId: null,
+      showDemoNotice: false,
+      cleanupKeys: [SESSION_KEY, DRIVE_FILE_ID_KEY],
+    };
+  }
+
+  const cleanupKeys = [
+    ...(session !== null ? [SESSION_KEY] : []),
+    ...(fileId !== null ? [DRIVE_FILE_ID_KEY] : []),
+  ];
+  return {
+    data: GOOGLE_CLIENT_ID ? createInitialDatabase() : cached,
+    isAuthenticated: false,
+    syncStatus: 'synced',
+    fileId: null,
+    showDemoNotice: false,
+    cleanupKeys,
+  };
+}
+
+function getChildren(nodes: Record<string, TreeNode>, parentId: string): TreeNode[] {
+  return Object.values(nodes).filter((node) => node.parentId === parentId);
+}
+
+function descendantIds(nodes: Record<string, TreeNode>, rootId: string): Set<string> {
+  const ids = new Set<string>([rootId]);
+  const queue = [rootId];
+  while (queue.length) {
+    const parentId = queue.shift()!;
+    getChildren(nodes, parentId).forEach((child) => { ids.add(child.id); queue.push(child.id); });
+  }
+  return ids;
+}
+
+export function taskPath(nodes: Record<string, TreeNode>, taskId: string): string {
+  const parts: string[] = [];
+  const visited = new Set<string>();
+  let cursor: TreeNode | undefined = nodes[taskId];
+  while (cursor && !visited.has(cursor.id)) {
+    visited.add(cursor.id);
+    parts.unshift(cursor.name);
+    cursor = cursor.parentId ? nodes[cursor.parentId] : undefined;
+  }
+  return parts.join(' > ');
+}
+
+function updateTaskPaths(data: CarryDatabase, taskIds: Set<string>): CarryDatabase {
+  const days = Object.fromEntries(Object.entries(data.days).map(([date, day]) => [date, {
+    ...day,
+    plans: day.plans.map((entry) => taskIds.has(entry.taskId) ? { ...entry, taskPath: taskPath(data.nodes, entry.taskId) } : entry),
+    logs: day.logs.map((entry) => taskIds.has(entry.taskId) ? { ...entry, taskPath: taskPath(data.nodes, entry.taskId) } : entry),
+  }]));
+  return { ...data, days };
+}
+
+function withDay(data: CarryDatabase, date: string, change: (day: DayRecord) => DayRecord): CarryDatabase {
+  const day = data.days[date] ?? emptyDay(date);
+  return { ...data, days: { ...data.days, [date]: change(day) } };
+}
+
+function assertTask(data: CarryDatabase, taskId: string): TreeNode {
+  const task = data.nodes[taskId];
+  if (!task || task.type !== 'task') throw new Error('Choose an existing task.');
+  if (task.status !== 'open') throw new Error('Closed tasks cannot be added to new plans or logs.');
+  return task;
+}
+
+interface CarryContextValue {
+  data: CarryDatabase;
+  isAuthenticated: boolean;
+  syncStatus: SyncStatus;
+  showDemoNotice: boolean;
+  dismissDemoNotice: () => void;
+  signIn: () => Promise<void>;
+  reconnect: () => Promise<void>;
+  logout: () => void;
+  streaks: StreakStats;
+  activeTasks: TreeNode[];
+  getAllowedChildTypes: (parentId: string) => NodeType[];
+  addRootTrack: (name?: string) => string;
+  addChild: (parentId: string, type: NodeType, name: string) => string;
+  renameNode: (nodeId: string, name: string) => void;
+  setNodeStatus: (nodeId: string, status: NodeStatus) => void;
+  deleteNode: (nodeId: string) => void;
+  setHoliday: (date: string, isHoliday: boolean) => void;
+  addPlan: (date: string, taskId: string, note: string) => string;
+  updatePlan: (date: string, planId: string, note: string) => void;
+  deletePlan: (date: string, planId: string) => void;
+  addLog: (date: string, taskId: string, note: string, fromPlanId?: string) => string;
+  savePlanLog: (date: string, planId: string, note: string) => void;
+  updateLog: (date: string, logId: string, note: string) => void;
+  deleteLog: (date: string, logId: string) => void;
+}
+
+const CarryContext = createContext<CarryContextValue | null>(null);
+
+export function CarryProvider({ children }: { children: ReactNode }) {
+  const initialState = useMemo(readInitialAuthState, []);
+  const [data, setData] = useState<CarryDatabase>(initialState.data);
+  const [isAuthenticated, setIsAuthenticated] = useState(initialState.isAuthenticated);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(initialState.syncStatus);
+  const [showDemoNotice, setShowDemoNotice] = useState(initialState.showDemoNotice);
+  const dataRef = useRef(data);
+  const fileIdRef = useRef<string | null>(initialState.fileId);
+  const timeoutRef = useRef<number | null>(null);
+
+  const persist = useCallback((next: CarryDatabase) => localStorage.setItem(CACHE_KEY, JSON.stringify(next)), []);
+  const flushDrive = useCallback(async () => {
+    if (!fileIdRef.current || localStorage.getItem(SESSION_KEY) !== 'google') return;
+    if (!hasDriveAccessToken()) {
+      setSyncStatus('token_expired');
+      return;
+    }
+    setSyncStatus('syncing');
+    try {
+      await uploadDriveData(fileIdRef.current, dataRef.current);
+      setSyncStatus('synced');
+    } catch {
+      setSyncStatus('token_expired');
+    }
+  }, []);
+  const scheduleDriveSave = useCallback(() => {
+    if (localStorage.getItem(SESSION_KEY) !== 'google') return;
+    if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
+    timeoutRef.current = window.setTimeout(() => { void flushDrive(); }, 800);
+  }, [flushDrive]);
+  const commit = useCallback((mutation: (previous: CarryDatabase) => CarryDatabase): CarryDatabase => {
+    const next = mutation(dataRef.current);
+    next.meta.updatedAt = now();
+    dataRef.current = next;
+    setData(next);
+    persist(next);
+    scheduleDriveSave();
+    return next;
+  }, [persist, scheduleDriveSave]);
+
+  useEffect(() => () => { if (timeoutRef.current) window.clearTimeout(timeoutRef.current); }, []);
+  useEffect(() => {
+    initialState.cleanupKeys.forEach((key) => localStorage.removeItem(key));
+  }, [initialState]);
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== SESSION_KEY && event.key !== DRIVE_FILE_ID_KEY) return;
+      const next = readInitialAuthState();
+      next.cleanupKeys.forEach((key) => localStorage.removeItem(key));
+      dataRef.current = next.data;
+      fileIdRef.current = next.fileId;
+      setData(next.data);
+      setIsAuthenticated(next.isAuthenticated);
+      setSyncStatus(next.syncStatus);
+      setShowDemoNotice(next.showDemoNotice);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  const signIn = useCallback(async () => {
+    if (!GOOGLE_CLIENT_ID) {
+      const existing = dataRef.current;
+      const demo = existing.meta.userName ? existing : createInitialDatabase('Demo Builder', '', 'DB');
+      demo.meta.userName = 'Demo Builder'; demo.meta.userEmail = ''; demo.meta.userInitials = 'DB'; demo.meta.lastLoginAt = now();
+      dataRef.current = demo; setData(demo); persist(demo);
+      localStorage.setItem(SESSION_KEY, 'local_demo'); setIsAuthenticated(true); setSyncStatus('local_demo');
+      setShowDemoNotice(!localStorage.getItem(DEMO_NOTICE_KEY));
+      return;
+    }
+    const result = await signInWithGoogle(createInitialDatabase());
+    dataRef.current = result.data; setData(result.data); persist(result.data);
+    fileIdRef.current = result.fileId; localStorage.setItem(DRIVE_FILE_ID_KEY, result.fileId);
+    localStorage.setItem(SESSION_KEY, 'google');
+    setShowDemoNotice(false);
+    setIsAuthenticated(true);
+    setSyncStatus(result.syncStatus);
+  }, [persist]);
+
+  const reconnect = useCallback(async () => {
+    if (!fileIdRef.current) return;
+    setSyncStatus('syncing');
+    try { await reconnectGoogleDrive(); await flushDrive(); }
+    catch { setSyncStatus('token_expired'); }
+  }, [flushDrive]);
+  const logout = useCallback(() => {
+    if (timeoutRef.current) {
+      window.clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+    const wasGoogle = localStorage.getItem(SESSION_KEY) === 'google';
+    clearDriveAccessToken();
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(DRIVE_FILE_ID_KEY);
+    fileIdRef.current = null;
+    if (wasGoogle || GOOGLE_CLIENT_ID) {
+      localStorage.removeItem(CACHE_KEY);
+      const fresh = createInitialDatabase();
+      dataRef.current = fresh;
+      setData(fresh);
+    }
+    setShowDemoNotice(false);
+    setIsAuthenticated(false);
+    setSyncStatus('synced');
+  }, []);
+
+  const getAllowedChildTypes = useCallback((parentId: string): NodeType[] => {
+    const parent = dataRef.current.nodes[parentId];
+    if (!parent || parent.type !== 'track') return [];
+    const children = getChildren(dataRef.current.nodes, parentId);
+    const hasTracks = children.some((child) => child.type === 'track');
+    const hasTasks = children.some((child) => child.type === 'task');
+    if (hasTasks) return ['task'];
+    if (hasTracks) return parent.depth <= 2 ? ['track'] : [];
+    return parent.depth <= 2 ? ['track', 'task'] : ['task'];
+  }, []);
+
+  const addRootTrack = useCallback((name?: string) => {
+    const rootNames = new Set(Object.values(dataRef.current.nodes).filter((node) => node.parentId === null).map((node) => node.name));
+    let nextNumber = 1;
+    while (rootNames.has(`Track ${nextNumber}`)) nextNumber += 1;
+    const nextName = name?.trim() || `Track ${nextNumber}`;
+    const id = makeId();
+    commit((previous) => ({ ...previous, nodes: { ...previous.nodes, [id]: { id, type: 'track', name: nextName, parentId: null, depth: 1, status: 'open', createdAt: now() } } }));
+    return id;
+  }, [commit]);
+  const addChild = useCallback((parentId: string, type: NodeType, name: string) => {
+    const cleanName = name.trim(); if (!cleanName) throw new Error('A name is required.');
+    const parent = dataRef.current.nodes[parentId];
+    if (!parent || parent.type !== 'track') throw new Error('Only tracks can contain children.');
+    if (!getAllowedChildTypes(parentId).includes(type)) throw new Error('That child would break the track/task hierarchy.');
+    const depth = (parent.depth + 1) as TreeNode['depth'];
+    if ((type === 'track' && depth > 3) || (type === 'task' && depth > 4)) throw new Error('Carry supports at most four levels.');
+    const id = makeId();
+    commit((previous) => ({ ...previous, nodes: { ...previous.nodes, [id]: { id, type, name: cleanName, parentId, depth, status: parent.status, createdAt: now() } } }));
+    return id;
+  }, [commit, getAllowedChildTypes]);
+  const renameNode = useCallback((nodeId: string, name: string) => {
+    const cleanName = name.trim(); if (!cleanName) throw new Error('A name is required.');
+    commit((previous) => {
+      const node = previous.nodes[nodeId]; if (!node) return previous;
+      const nodes = { ...previous.nodes, [nodeId]: { ...node, name: cleanName } };
+      const affected = [...descendantIds(nodes, nodeId)].filter((id) => nodes[id]?.type === 'task');
+      return updateTaskPaths({ ...previous, nodes }, new Set(affected));
+    });
+  }, [commit]);
+  const setNodeStatus = useCallback((nodeId: string, status: NodeStatus) => commit((previous) => {
+    const node = previous.nodes[nodeId]; if (!node) return previous;
+    const nodes = { ...previous.nodes };
+    if (status === 'closed') descendantIds(nodes, nodeId).forEach((id) => { nodes[id] = { ...nodes[id], status: 'closed' }; });
+    else {
+      let ancestor: TreeNode | undefined = node;
+      while (ancestor) { nodes[ancestor.id] = { ...nodes[ancestor.id], status: 'open' }; ancestor = ancestor.parentId ? nodes[ancestor.parentId] : undefined; }
+      if (node.type === 'track') descendantIds(nodes, nodeId).forEach((id) => { nodes[id] = { ...nodes[id], status: 'open' }; });
+    }
+    return { ...previous, nodes };
+  }), [commit]);
+  const deleteNode = useCallback((nodeId: string) => commit((previous) => {
+    if (!previous.nodes[nodeId]) return previous;
+    const deleted = descendantIds(previous.nodes, nodeId);
+    const nodes = Object.fromEntries(Object.entries(previous.nodes).filter(([id]) => !deleted.has(id)));
+    const days = Object.fromEntries(Object.entries(previous.days).map(([date, day]) => [date, { ...day, plans: day.plans.filter((item) => !deleted.has(item.taskId)), logs: day.logs.filter((item) => !deleted.has(item.taskId)) }]));
+    return { ...previous, nodes, days };
+  }), [commit]);
+
+  const setHoliday = useCallback((date: string, isHoliday: boolean) => commit((previous) => withDay(previous, date, (day) => ({ ...day, isHoliday }))), [commit]);
+  const addPlan = useCallback((date: string, taskId: string, note: string) => {
+    const task = assertTask(dataRef.current, taskId); const id = makeId();
+    commit((previous) => withDay(previous, date, (day) => ({ ...day, plans: [...day.plans, { id, taskId, taskPath: taskPath(previous.nodes, task.id), note, createdAt: now() }] })));
+    return id;
+  }, [commit]);
+  const updatePlan = useCallback((date: string, planId: string, note: string) => commit((previous) => withDay(previous, date, (day) => ({ ...day, plans: day.plans.map((entry) => entry.id === planId ? { ...entry, note } : entry) }))), [commit]);
+  const deletePlan = useCallback((date: string, planId: string) => commit((previous) => withDay(previous, date, (day) => ({ ...day, plans: day.plans.filter((entry) => entry.id !== planId) }))), [commit]);
+  const addLog = useCallback((date: string, taskId: string, note: string, fromPlanId?: string) => {
+    const task = assertTask(dataRef.current, taskId); const id = makeId();
+    commit((previous) => withDay(previous, date, (day) => ({ ...day, logs: [...day.logs, { id, taskId, fromPlanId, taskPath: taskPath(previous.nodes, task.id), note, createdAt: now() }] })));
+    return id;
+  }, [commit]);
+  const savePlanLog = useCallback((date: string, planId: string, note: string) => commit((previous) => {
+    const plan = previous.days[date]?.plans.find((entry) => entry.id === planId); if (!plan) throw new Error('Plan not found.');
+    return withDay(previous, date, (day) => {
+      const existing = day.logs.find((entry) => entry.fromPlanId === planId);
+      const actual = note.trim() || plan.note;
+      if (existing) return { ...day, logs: day.logs.map((entry) => entry.id === existing.id ? { ...entry, note: actual } : entry) };
+      return { ...day, logs: [...day.logs, { id: makeId(), taskId: plan.taskId, fromPlanId: planId, taskPath: plan.taskPath, note: actual, createdAt: now() }] };
+    });
+  }), [commit]);
+  const updateLog = useCallback((date: string, logId: string, note: string) => commit((previous) => withDay(previous, date, (day) => ({ ...day, logs: day.logs.map((entry) => entry.id === logId ? { ...entry, note } : entry) }))), [commit]);
+  const deleteLog = useCallback((date: string, logId: string) => commit((previous) => withDay(previous, date, (day) => ({ ...day, logs: day.logs.filter((entry) => entry.id !== logId) }))), [commit]);
+  const dismissDemoNotice = useCallback(() => { localStorage.setItem(DEMO_NOTICE_KEY, '1'); setShowDemoNotice(false); }, []);
+
+  const value = useMemo<CarryContextValue>(() => ({
+    data, isAuthenticated, syncStatus, showDemoNotice, dismissDemoNotice, signIn, reconnect, logout,
+    streaks: calculateStreaks(data), activeTasks: Object.values(data.nodes).filter((node) => node.type === 'task' && node.status === 'open'),
+    getAllowedChildTypes, addRootTrack, addChild, renameNode, setNodeStatus, deleteNode, setHoliday, addPlan, updatePlan, deletePlan, addLog, savePlanLog, updateLog, deleteLog,
+  }), [data, isAuthenticated, syncStatus, showDemoNotice, dismissDemoNotice, signIn, reconnect, logout, getAllowedChildTypes, addRootTrack, addChild, renameNode, setNodeStatus, deleteNode, setHoliday, addPlan, updatePlan, deletePlan, addLog, savePlanLog, updateLog, deleteLog]);
+  return <CarryContext.Provider value={value}>{children}</CarryContext.Provider>;
+}
+
+export function useCarry(): CarryContextValue {
+  const value = useContext(CarryContext);
+  if (!value) throw new Error('useCarry must be used within CarryProvider');
+  return value;
+}

@@ -1,0 +1,31 @@
+import type { ReactNode } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { useCarry } from './context/CarryContext';
+import LandingPage from './pages/LandingPage';
+import MainPage from './pages/MainPage';
+import LogPage from './pages/LogPage';
+import TracksPage from './pages/TracksPage';
+import HistoryPage from './pages/HistoryPage';
+
+function LandingRoute() {
+  const { isAuthenticated } = useCarry();
+  return isAuthenticated ? <Navigate to="/app" replace /> : <LandingPage />;
+}
+
+function ProtectedRoute({ children }: { children: ReactNode }) {
+  const { isAuthenticated } = useCarry();
+  return isAuthenticated ? <>{children}</> : <Navigate to="/" replace />;
+}
+
+export default function App() {
+  return <div className="relative mx-auto min-h-[100dvh] w-full max-w-[430px] bg-[#FAF9F6] shadow-sm dark:bg-[#0B0C0E]">
+    <Routes>
+      <Route path="/" element={<LandingRoute />} />
+      <Route path="/app" element={<ProtectedRoute><MainPage /></ProtectedRoute>} />
+      <Route path="/log/:date" element={<ProtectedRoute><LogPage /></ProtectedRoute>} />
+      <Route path="/history" element={<ProtectedRoute><HistoryPage /></ProtectedRoute>} />
+      <Route path="/tracks" element={<ProtectedRoute><TracksPage /></ProtectedRoute>} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  </div>;
+}
