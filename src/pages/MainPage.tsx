@@ -45,7 +45,12 @@ export default function MainPage() {
       <div className="relative"><button onClick={() => setMenuOpen((open) => !open)} className="grid min-h-[40px] min-w-[40px] place-items-center rounded-full bg-[#191918] text-xs font-semibold text-[#FAF9F6] dark:bg-[#F3F4F6] dark:text-[#0B0C0E]">{data.meta.userInitials || (syncStatus === 'local_demo' ? 'DB' : '?')}</button>{menuOpen && <div className="absolute left-0 top-12 w-52 rounded-2xl border border-[#E6E4DD] bg-white p-2 shadow-xl dark:border-zinc-800 dark:bg-[#13151A]"><button onClick={toggleTheme} className="flex min-h-[40px] w-full items-center justify-between rounded-xl px-2 text-sm hover:bg-[#F1EFEA] dark:hover:bg-[#1C1F26]">Theme: {theme === 'dark' ? 'Dark' : 'Light'} {theme === 'dark' ? <Moon size={16} /> : <Sun size={16} />}</button><button onClick={() => navigate('/history')} className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-2 text-sm hover:bg-[#F1EFEA] dark:hover:bg-[#1C1F26]"><History size={16} />See History</button><button onClick={() => { logout(); navigate('/'); }} className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-2 text-sm text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"><LogOut size={16} />Log Out</button></div>}</div>
       <div className="flex items-center gap-2"><span title={syncStatus} className={`h-2 w-2 rounded-full ${syncStatus === 'synced' ? 'bg-emerald-500' : syncStatus === 'token_expired' ? 'bg-rose-500' : 'bg-amber-500'}`} />{syncStatus === 'token_expired' && <button onClick={() => void reconnect()} className="min-h-[32px] rounded-full bg-rose-500/15 px-2 text-xs font-medium text-rose-600 dark:text-rose-400">Reconnect Drive</button>}<button onClick={goToStreak} className="min-h-[40px] min-w-[56px] text-right text-sm font-semibold">{brandReady && streaks.currentStreak > 0 ? `🔥 ${streaks.currentStreak}` : 'Carry'}</button></div>
     </header>
-    <section className={slide}>{showDemoNotice && <div className="mb-3 flex gap-2 rounded-xl bg-amber-500/15 p-2 text-xs text-amber-700 dark:text-amber-400">Local Preview Mode — set VITE_GOOGLE_CLIENT_ID to sync your Drive.<button onClick={dismissDemoNotice} aria-label="Dismiss"><X size={14} /></button></div>}<div className="flex flex-1 flex-col justify-center"><p className="text-xs font-semibold tracking-[0.16em] text-[#6B6A65] dark:text-[#8A8F98]">{formatDay(target)}</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">{todayDone ? 'Planned Tomorrow' : 'Planned Today'}</h1><div className="mt-6 space-y-2">{plans.slice(0, 5).map((plan) => planCard(plan))}{plans.length === 0 && <div className="rounded-2xl border border-dashed border-[#D6D3CA] p-5 text-center dark:border-zinc-700"><p className="text-sm text-[#6B6A65] dark:text-[#8A8F98]">A clear first step makes tomorrow easier.</p><button className="mt-3 min-h-[40px] text-sm font-semibold underline underline-offset-4" onClick={() => navigate(`/log/${today}`)}>Plan Now →</button></div>}{plans.length > 5 && <button onClick={() => setPlansOpen(true)} className="min-h-[40px] w-full rounded-xl text-sm font-medium text-[#6B6A65] hover:bg-[#F1EFEA] dark:text-[#8A8F98] dark:hover:bg-[#1C1F26]">View all ({plans.length})</button>}</div></div></section>
+    <section className={slide}>{showDemoNotice && <div className="mb-3 flex gap-2 rounded-xl bg-amber-500/15 p-2 text-xs text-amber-700 dark:text-amber-400">Local Preview Mode — set VITE_GOOGLE_CLIENT_ID to sync your Drive.<button onClick={dismissDemoNotice} aria-label="Dismiss"><X size={14} /></button></div>}<div className="flex flex-1 flex-col justify-center"><p className="text-xs font-semibold tracking-[0.16em] text-[#6B6A65] dark:text-[#8A8F98]">{formatDay(target)}</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">{todayDone ? 'Planned Tomorrow' : 'Planned Today'}</h1><div className="mt-6 space-y-2">{plans.slice(0, 5).map((plan) => planCard(plan))}{plans.length === 0 && <div className="rounded-2xl border border-dashed border-[#D6D3CA] p-5 text-center dark:border-zinc-700"><p className="text-sm text-[#6B6A65] dark:text-[#8A8F98]">A clear first step makes tomorrow easier.</p><button className="mt-3 min-h-[40px] text-sm font-semibold underline underline-offset-4" onClick={() => navigate(`/log/${today}`)}>Plan Now →</button></div>}{plans.length > 5 && <button onClick={() => setPlansOpen(true)} className="min-h-[40px] w-full rounded-xl text-sm font-medium text-[#6B6A65] hover:bg-[#F1EFEA] dark:text-[#8A8F98] dark:hover:bg-[#1C1F26]">View all ({plans.length})</button>}</div><button
+      onClick={() => navigate(`/log/${addDays(today, -1)}`)}
+      className="mt-2 min-h-[44px] w-full rounded-xl border border-[#E6E4DD] text-sm font-medium dark:border-zinc-800"
+    >
+      Add a Log
+    </button></div></section>
     <section className={slide}>
       <div className="flex flex-1 flex-col gap-4">
         <div className="flex flex-1 flex-col justify-center">
@@ -56,6 +61,7 @@ export default function MainPage() {
           >
             {todayDone ? 'Modify Today’s Log' : 'Log Today'}
           </button>
+
           <button
             onClick={() => setBackfillOpen(true)}
             className="mt-2 min-h-[40px] w-full text-sm text-[#6B6A65] dark:text-[#8A8F98]"
@@ -122,15 +128,14 @@ export default function MainPage() {
                 <button
                   key={key}
                   onClick={() => navigate(`/log/${key}`)}
-                  className={`mx-auto flex min-h-[40px] w-[40px] flex-col items-center justify-center rounded-full text-base font-bold ${
-                    info.logged
-                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                      : info.holiday
-                        ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                        : !future
-                          ? 'text-rose-600 dark:text-rose-400'
-                          : 'opacity-50'
-                  }`}
+                  className={`mx-auto flex min-h-[40px] w-[40px] flex-col items-center justify-center rounded-full text-base font-bold ${info.logged
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                    : info.holiday
+                      ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                      : !future
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'opacity-50'
+                    }`}
                 >
                   <span>{info.logged ? <Check size={18} strokeWidth={2.5} /> : info.holiday ? 'H' : date.getDate()}</span>
                   {future && info.planned && <Circle className="mt-0.5 fill-current" size={3} />}

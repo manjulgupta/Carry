@@ -10,7 +10,7 @@ export default function PrivacyPolicyPage() {
   return (
     <main className="min-h-[100dvh] overflow-y-auto pb-10">
       <PageHeader title="Privacy Policy" backLabel="Home" backTo="/" />
-      <article className="px-4 pt-5">
+      <article className="px-4 pt-5 [overflow-wrap:anywhere]">
         <p className="text-xs font-semibold tracking-[0.16em] text-[#6B6A65] dark:text-[#8A8F98]">CARRY</p>
         <h2 className="mt-2 text-2xl font-semibold tracking-tight">Privacy Policy for Carry</h2>
         <p className="mt-2 text-sm text-[#6B6A65] dark:text-[#8A8F98]">Effective Date: December 14, 2026</p>
@@ -23,10 +23,10 @@ export default function PrivacyPolicyPage() {
           <p>When you sign in with Google, Carry requests only the minimum permissions required to authenticate your account and store your planner files:</p>
           <ul className="list-disc space-y-3 pl-5">
             <li>
-              <span className="font-medium text-[#191918] dark:text-[#F3F4F6]">Basic Account Information</span> (<code className="text-[13px]">openid</code>, <code className="text-[13px]">.../auth/userinfo.email</code>, <code className="text-[13px]">.../auth/userinfo.profile</code>): We access your email address, display name, and profile picture strictly to create your session, identify your account in the interface, and associate your session with your Google Drive storage.
+              <span className="font-medium text-[#191918] dark:text-[#F3F4F6]">Basic Account Information</span> (<code className="break-all text-[13px]">openid</code>, <code className="break-all text-[13px]">.../auth/userinfo.email</code>, <code className="break-all text-[13px]">.../auth/userinfo.profile</code>): We access your email address, display name, and profile picture strictly to create your session, identify your account in the interface, and associate your session with your Google Drive storage.
             </li>
             <li>
-              <span className="font-medium text-[#191918] dark:text-[#F3F4F6]">App-Created Google Drive Files</span> (<code className="text-[13px]">https://www.googleapis.com/auth/drive.file</code>): We request permission to create, read, update, and delete <strong className="font-medium text-[#191918] dark:text-[#F3F4F6]">only the specific files and folders created or explicitly opened by Carry</strong>. Carry cannot view, read, modify, or delete any other files, folders, or documents in your Google Drive.
+              <span className="font-medium text-[#191918] dark:text-[#F3F4F6]">App-Created Google Drive Files</span> (<code className="break-all text-[13px]">https://www.googleapis.com/auth/drive.file</code>): We request permission to create, read, update, and delete <strong className="font-medium text-[#191918] dark:text-[#F3F4F6]">only the specific files and folders created or explicitly opened by Carry</strong>. Carry cannot view, read, modify, or delete any other files, folders, or documents in your Google Drive.
             </li>
           </ul>
         </div>

@@ -2,6 +2,10 @@
 
 **Carry the thread from today to tomorrow.**
 
+Ever felt lost and overwhelmed on which task to start the day from? Carry is a daily work log and next-day planner. Capture what you actually accomplished today, set your exact starting point for tomorrow, and uncover patterns in how you work over time.
+
+---
+
 Carry is a static, mobile-first personal daily work logger and next-day planner built with React 18, TypeScript, Vite, Tailwind CSS, and React Router v6. It runs with zero backend servers and zero proprietary databases—storing all user data directly in your own **Google Drive** as a human-readable, 2-space formatted `carry_data.json` file (with `localStorage` caching for instant loads and a Local Preview Mode when no Google OAuth Client ID is configured).
 
 ---
@@ -84,27 +88,13 @@ Carry/
 ```bash
 npm install
 ```
-
-### 2. Configure environment variables
-
-`vite.config.ts` sets `envDir: './env'`, so place your environment file inside `env/` (for example `env/.env`, which is ignored by `.gitignore`):
-
-```dotenv
-# Optional: Google OAuth 2.0 Web Client ID for Google Drive sync.
-# Leave unset to run in Local Preview Mode (localStorage-only).
-VITE_GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
-
-# Optional: URL opened by "Have an idea? Drop a suggestion →" in the footer.
-VITE_FEEDBACK_FORM_URL=https://forms.gle/your-form-id
-```
-
-### 3. Run locally
+### 2. Run locally
 
 ```bash
 npm run dev
 ```
 
-### 4. Type-check and build
+### 3. Type-check and build
 
 ```bash
 npm run build
@@ -117,21 +107,6 @@ npm run preview
 ```
 
 ---
-
-## Google Drive OAuth Setup
-
-To enable real Google Drive sync instead of **Local Preview Mode**:
-
-1. Open the [Google Cloud Console](https://console.cloud.google.com/) and create or select a project.
-2. Enable the **Google Drive API**.
-3. Configure the **OAuth consent screen** and include the scopes requested by `src/services/driveService.ts`:
-   - `https://www.googleapis.com/auth/drive.file`
-   - `openid`
-   - `profile`
-   - `email`
-4. Create an **OAuth 2.0 Client ID** (Application type: **Web application**).
-5. Add your local and production origins under **Authorized JavaScript origins** (e.g., `http://localhost:5173` and your deployed URL).
-6. Set `VITE_GOOGLE_CLIENT_ID` in `env/.env` (locally) and in your hosting provider's environment settings (for production builds).
 
 ### How Sync Works
 
