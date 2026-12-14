@@ -222,6 +222,7 @@ async function googleFetch(url: string, init: RequestInit = {}, allowRetry = tru
   }
 
   const response = await fetch(url, {
+    cache: 'no-store',
     ...init,
     headers: { Authorization: `Bearer ${accessToken}`, ...(init.headers || {}) },
   });
@@ -328,10 +329,10 @@ function authorizeInteractive(fallbackPrompt: string, loginHint?: string): Promi
   return requestImplicitToken(fallbackPrompt, loginHint);
 }
 
-async function findCarryFile(): Promise<{ id: string } | null> {
+export async function findCarryFile(): Promise<{ id: string } | null> {
   const query = encodeURIComponent(`name='${DRIVE_FILE_NAME}' and trashed=false`);
   const response = await googleFetch(`https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,modifiedTime)`);
-  const payload = (await response.json()) as { files?: Array<{ id: string }> };
+  const payload = (await response.json()) as { files?: Array<{ id: string; modifiedTime?: string }> };
   return payload.files?.[0] ?? null;
 }
 

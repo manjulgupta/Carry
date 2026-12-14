@@ -4,6 +4,7 @@ import {
   clearDriveAccessToken,
   downloadDriveData,
   ensureDriveAccessToken,
+  findCarryFile,
   isTokenExpired,
   reconnectGoogleDrive,
   signInWithGoogle,
@@ -80,7 +81,7 @@ function readInitialAuthState(): {
       return {
         data: cached,
         isAuthenticated: true,
-        syncStatus: 'synced',
+        syncStatus: 'syncing',
         fileId,
         showDemoNotice: false,
         cleanupKeys: [],
@@ -203,17 +204,22 @@ export function CarryProvider({ children }: { children: ReactNode }) {
   const dataRef = useRef(data);
   const fileIdRef = useRef<string | null>(initialState.fileId);
   const timeoutRef = useRef<number | null>(null);
+  const syncInFlightRef = useRef(false);
 
   const persist = useCallback((next: CarryDatabase) => localStorage.setItem(CACHE_KEY, JSON.stringify(next)), []);
 
   const flushDrive = useCallback(async () => {
     if (!fileIdRef.current || localStorage.getItem(SESSION_KEY) !== 'google') return;
+    if (timeoutRef.current) {
+      window.clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
     setSyncStatus('syncing');
     const snapshot = dataRef.current;
     try {
       const ready = await ensureDriveAccessToken();
       if (!ready) {
-        if (typeof navigator === 'undefined' || navigator.onLine) setSyncStatus('token_expired');
+        setSyncStatus(typeof navigator === 'undefined' || navigator.onLine ? 'token_expired' : 'synced');
         return;
       }
       await uploadDriveData(fileIdRef.current, snapshot);
@@ -230,10 +236,66 @@ export function CarryProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const syncWithDrive = useCallback(async () => {
+    if (localStorage.getItem(SESSION_KEY) !== 'google' || !fileIdRef.current) return;
+    if (syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
+
+    try {
+      const ready = await ensureDriveAccessToken();
+      if (!ready) {
+        setSyncStatus(typeof navigator === 'undefined' || navigator.onLine ? 'token_expired' : 'synced');
+        return;
+      }
+
+      if (localStorage.getItem(DIRTY_KEY) === '1') {
+        await flushDrive();
+        return;
+      }
+
+      setSyncStatus('syncing');
+      const latestFile = await findCarryFile();
+      if (latestFile && latestFile.id !== fileIdRef.current) {
+        fileIdRef.current = latestFile.id;
+        localStorage.setItem(DRIVE_FILE_ID_KEY, latestFile.id);
+      }
+
+      const remote = await downloadDriveData(fileIdRef.current);
+      if (
+        localStorage.getItem(DIRTY_KEY) !== '1' &&
+        remote?.schemaVersion === 1 &&
+        remote.meta &&
+        remote.nodes &&
+        remote.days
+      ) {
+        const hasRemoteDiff =
+          remote.meta.updatedAt !== dataRef.current.meta.updatedAt ||
+          JSON.stringify(remote.days) !== JSON.stringify(dataRef.current.days) ||
+          JSON.stringify(remote.nodes) !== JSON.stringify(dataRef.current.nodes);
+
+        if (hasRemoteDiff) {
+          dataRef.current = remote;
+          setData(remote);
+          persist(remote);
+        }
+      }
+      setSyncStatus('synced');
+    } catch (err) {
+      if (isTokenExpired(err)) {
+        setSyncStatus('token_expired');
+      } else {
+        setSyncStatus('synced');
+      }
+    } finally {
+      syncInFlightRef.current = false;
+    }
+  }, [flushDrive, persist]);
+
   const scheduleDriveSave = useCallback(() => {
     if (localStorage.getItem(SESSION_KEY) !== 'google') return;
     if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
     timeoutRef.current = window.setTimeout(() => {
+      timeoutRef.current = null;
       void flushDrive();
     }, 800);
   }, [flushDrive]);
@@ -262,53 +324,23 @@ export function CarryProvider({ children }: { children: ReactNode }) {
     initialState.cleanupKeys.forEach((key) => localStorage.removeItem(key));
   }, [initialState]);
 
-  // Silent background session check + Drive sync on app open/refresh
+  // Sync with Google Drive on mount, refresh, and whenever switching back to this tab/device
   useEffect(() => {
     if (!isAuthenticated || localStorage.getItem(SESSION_KEY) !== 'google' || !fileIdRef.current) return;
-    let cancelled = false;
+    void syncWithDrive();
 
-    void (async () => {
-      const ready = await ensureDriveAccessToken();
-      if (cancelled) return;
-      if (!ready) {
-        if (typeof navigator === 'undefined' || navigator.onLine) {
-          setSyncStatus('token_expired');
-        }
-        return;
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void syncWithDrive();
       }
-
-      if (localStorage.getItem(DIRTY_KEY) === '1') {
-        await flushDrive();
-        return;
-      }
-
-      try {
-        const remote = await downloadDriveData(fileIdRef.current!);
-        if (
-          !cancelled &&
-          localStorage.getItem(DIRTY_KEY) !== '1' &&
-          remote?.schemaVersion === 1 &&
-          remote.meta &&
-          remote.nodes &&
-          remote.days &&
-          remote.meta.updatedAt > dataRef.current.meta.updatedAt
-        ) {
-          dataRef.current = remote;
-          setData(remote);
-          persist(remote);
-        }
-        if (!cancelled) setSyncStatus('synced');
-      } catch (err) {
-        if (!cancelled && isTokenExpired(err)) {
-          setSyncStatus('token_expired');
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
     };
-  }, [isAuthenticated, flushDrive, persist]);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    window.addEventListener('focus', onFocusOrVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.removeEventListener('focus', onFocusOrVisible);
+    };
+  }, [isAuthenticated, syncWithDrive]);
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
@@ -361,11 +393,11 @@ export function CarryProvider({ children }: { children: ReactNode }) {
     setSyncStatus('syncing');
     try {
       await reconnectGoogleDrive(dataRef.current.meta.userEmail || undefined);
-      await flushDrive();
+      await syncWithDrive();
     } catch {
       setSyncStatus('token_expired');
     }
-  }, [flushDrive]);
+  }, [syncWithDrive]);
 
   const logout = useCallback(() => {
     if (timeoutRef.current) {
