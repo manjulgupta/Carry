@@ -392,11 +392,9 @@ export function CarryProvider({ children }: { children: ReactNode }) {
   const getAllowedChildTypes = useCallback((parentId: string): NodeType[] => {
     const parent = dataRef.current.nodes[parentId];
     if (!parent || parent.type !== 'track') return [];
-    const children = getChildren(dataRef.current.nodes, parentId);
-    const hasTracks = children.some((child) => child.type === 'track');
-    const hasTasks = children.some((child) => child.type === 'task');
-    if (hasTasks) return ['task'];
-    if (hasTracks) return parent.depth <= 2 ? ['track'] : [];
+
+    // Tracks are flat containers: existing child tracks do not prevent tasks,
+    // and existing tasks do not prevent child tracks. Only the depth limit changes options.
     return parent.depth <= 2 ? ['track', 'task'] : ['task'];
   }, []);
 
