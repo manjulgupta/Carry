@@ -4,6 +4,7 @@ import type { CarryDatabase, SyncStatus } from '../types';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file openid profile email';
 const DRIVE_FILE_NAME = 'carry_data.json';
 const TOKEN_STORAGE_KEY = 'carry_drive_token';
+const OAUTH_SIGNAL_KEY = 'carry_oauth_signal';
 
 interface StoredToken {
   accessToken: string;
@@ -17,10 +18,9 @@ interface GoogleTokenResponse {
   error_description?: string;
 }
 
-interface GoogleCodeResponse {
-  code?: string;
-  error?: string;
-  error_description?: string;
+interface OAuthPopupPayload extends GoogleTokenResponse {
+  ok?: boolean;
+  type?: string;
 }
 
 interface GoogleTokenError {
@@ -32,10 +32,6 @@ interface GoogleTokenClient {
   requestAccessToken: (options: { prompt: string; login_hint?: string }) => void;
 }
 
-interface GoogleCodeClient {
-  requestCode: () => void;
-}
-
 interface GoogleAccounts {
   oauth2: {
     initTokenClient: (options: {
@@ -44,15 +40,6 @@ interface GoogleAccounts {
       callback: (response: GoogleTokenResponse) => void;
       error_callback?: (error: GoogleTokenError) => void;
     }) => GoogleTokenClient;
-    initCodeClient?: (options: {
-      client_id: string;
-      scope: string;
-      ux_mode?: 'popup' | 'redirect';
-      prompt?: string;
-      login_hint?: string;
-      callback: (response: GoogleCodeResponse) => void;
-      error_callback?: (error: GoogleTokenError) => void;
-    }) => GoogleCodeClient;
     revoke?: (token: string, done: () => void) => void;
   };
 }
@@ -93,7 +80,6 @@ function restoreStoredToken(): boolean {
 
 function saveStoredToken(token: string, expiresInSeconds = 3599): void {
   accessToken = token;
-  // Refresh 2 minutes before Google's 60-minute cutoff
   tokenExpiresAt = Date.now() + Math.max(expiresInSeconds - 120, 60) * 1000;
   try {
     const payload: StoredToken = { accessToken, expiresAt: tokenExpiresAt };
@@ -106,7 +92,11 @@ function saveStoredToken(token: string, expiresInSeconds = 3599): void {
 async function probeServerAuth(): Promise<boolean> {
   if (serverAuthAvailable !== null) return serverAuthAvailable;
   try {
-    const res = await fetch('/api/google-auth', { method: 'GET', credentials: 'same-origin' });
+    const res = await fetch('/api/google-auth', {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
     const contentType = res.headers.get('content-type') || '';
     if (!res.ok || !contentType.includes('application/json')) {
       serverAuthAvailable = false;
@@ -121,7 +111,6 @@ async function probeServerAuth(): Promise<boolean> {
   }
 }
 
-// Hydrate token cache and probe /api/google-auth on load so login clicks stay synchronous for mobile Safari
 restoreStoredToken();
 if (GOOGLE_CLIENT_ID && typeof window !== 'undefined') {
   void probeServerAuth();
@@ -141,6 +130,7 @@ export function clearDriveAccessToken(): void {
   accessToken = '';
   tokenExpiresAt = 0;
   localStorage.removeItem(TOKEN_STORAGE_KEY);
+  localStorage.removeItem(OAUTH_SIGNAL_KEY);
 
   if (serverAuthAvailable) {
     void fetch('/api/google-auth', {
@@ -158,28 +148,47 @@ export function clearDriveAccessToken(): void {
   }
 }
 
+async function attemptServerRefresh(): Promise<'ok' | 'unauthorized' | 'transient'> {
+  try {
+    const res = await fetch('/api/google-auth', {
+      method: 'POST',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'refresh' }),
+    });
+    const contentType = res.headers.get('content-type') || '';
+    if (res.status === 401 || !contentType.includes('application/json')) {
+      return 'unauthorized';
+    }
+    if (!res.ok) {
+      return 'transient';
+    }
+
+    const payload = (await res.json()) as GoogleTokenResponse;
+    if (!payload.access_token) return 'unauthorized';
+
+    serverAuthAvailable = true;
+    saveStoredToken(payload.access_token, payload.expires_in || 3599);
+    return 'ok';
+  } catch {
+    return 'transient';
+  }
+}
+
 async function silentRefreshAccessToken(): Promise<boolean> {
   if (inflightRefresh) return inflightRefresh;
 
   inflightRefresh = (async () => {
     try {
-      const res = await fetch('/api/google-auth', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'refresh' }),
-      });
-      const contentType = res.headers.get('content-type') || '';
-      if (!res.ok || !contentType.includes('application/json')) return false;
+      const first = await attemptServerRefresh();
+      if (first === 'ok') return true;
+      if (first === 'unauthorized') return false;
 
-      const payload = (await res.json()) as GoogleTokenResponse;
-      if (!payload.access_token) return false;
-
-      serverAuthAvailable = true;
-      saveStoredToken(payload.access_token, payload.expires_in || 3599);
-      return true;
-    } catch {
-      return false;
+      // Retry once after 1.2s in case mobile Wi-Fi/cellular is waking from sleep
+      await new Promise((r) => window.setTimeout(r, 1200));
+      const second = await attemptServerRefresh();
+      return second === 'ok';
     } finally {
       inflightRefresh = null;
     }
@@ -268,70 +277,116 @@ function requestImplicitToken(prompt: string, loginHint?: string): Promise<strin
   });
 }
 
-function requestPermanentAuthCode(loginHint?: string): Promise<string> {
-  if (!GOOGLE_CLIENT_ID) return Promise.reject(new Error('Google Drive is not configured'));
-  const oauth2 = window.google?.accounts?.oauth2;
-  if (!oauth2?.initCodeClient) {
-    return Promise.reject(new Error('Google Identity Services is still loading. Please try again.'));
-  }
-
+function requestServerOAuthPopup(loginHint?: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const codeClient = oauth2.initCodeClient!({
-      client_id: GOOGLE_CLIENT_ID,
-      scope: DRIVE_SCOPE,
-      ux_mode: 'popup',
-      prompt: 'consent',
-      ...(loginHint ? { login_hint: loginHint } : {}),
-      callback: (response) => {
-        if (response.error || !response.code) {
-          reject(new Error(response.error_description || response.error || 'Google authorization did not return a code'));
-          return;
-        }
-        void (async () => {
-          try {
-            const exchangeRes = await fetch('/api/google-auth', {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action: 'exchange', code: response.code }),
-            });
-            const payload = (await exchangeRes.json()) as GoogleTokenResponse & { error?: string };
-            if (!exchangeRes.ok || !payload.access_token) {
-              reject(new Error(payload.error || 'Failed to complete Google sign-in'));
-              return;
-            }
-            saveStoredToken(payload.access_token, payload.expires_in || 3599);
+    localStorage.removeItem(OAUTH_SIGNAL_KEY);
+    const params = new URLSearchParams({ action: 'login' });
+    if (loginHint) params.set('login_hint', loginHint);
+    const url = `/api/google-auth?${params.toString()}`;
+
+    const width = 500;
+    const height = 650;
+    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
+    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+    const popup = window.open(
+      url,
+      'carry_google_oauth',
+      `width=${width},height=${height},left=${left},top=${top},menubar=no,toolbar=no,status=no`
+    );
+
+    if (!popup) {
+      reject(new Error('Sign-in popup was blocked by the browser. Please allow popups and try again.'));
+      return;
+    }
+
+    let settled = false;
+    let channel: BroadcastChannel | null = null;
+
+    const cleanup = () => {
+      window.removeEventListener('message', onMessage);
+      window.removeEventListener('storage', onStorage);
+      window.clearInterval(pollTimer);
+      if (channel) {
+        channel.close();
+        channel = null;
+      }
+    };
+
+    const handlePayload = (payload: OAuthPopupPayload) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (payload.ok && payload.access_token) {
+        serverAuthAvailable = true;
+        saveStoredToken(payload.access_token, payload.expires_in || 3599);
+        resolve(accessToken);
+      } else {
+        reject(new Error(payload.error_description || payload.error || 'Google sign-in could not complete'));
+      }
+    };
+
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as OAuthPopupPayload | null;
+      if (data?.type === 'carry_google_oauth') {
+        handlePayload(data);
+      }
+    };
+
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== OAUTH_SIGNAL_KEY || !event.newValue) return;
+      try {
+        handlePayload(JSON.parse(event.newValue) as OAuthPopupPayload);
+      } catch {
+        // Ignore malformed storage values
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+    window.addEventListener('storage', onStorage);
+
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel = new BroadcastChannel('carry_google_oauth');
+      channel.onmessage = (event) => {
+        if (event.data) handlePayload(event.data as OAuthPopupPayload);
+      };
+    }
+
+    const pollTimer = window.setInterval(() => {
+      if (popup.closed && !settled) {
+        window.setTimeout(() => {
+          if (settled) return;
+          if (restoreStoredToken()) {
+            settled = true;
+            cleanup();
             resolve(accessToken);
-          } catch (err) {
-            reject(err instanceof Error ? err : new Error('Failed to complete Google sign-in'));
+            return;
           }
-        })();
-      },
-      error_callback: (err) => {
-        reject(new Error(err.message || err.type || 'Google sign-in popup was closed or blocked'));
-      },
-    });
-    codeClient.requestCode();
+          settled = true;
+          cleanup();
+          reject(new Error('Google sign-in popup was closed'));
+        }, 400);
+      }
+    }, 500);
   });
 }
 
 function authorizeInteractive(fallbackPrompt: string, loginHint?: string): Promise<string> {
-  const usePermanentCodeFlow =
-    serverAuthAvailable === true ||
-    (serverAuthAvailable === null &&
-      typeof window !== 'undefined' &&
-      window.location.hostname !== 'localhost' &&
-      window.location.hostname !== '127.0.0.1');
+  const isLocalhost =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-  if (usePermanentCodeFlow && window.google?.accounts?.oauth2?.initCodeClient) {
-    return requestPermanentAuthCode(loginHint);
+  if (serverAuthAvailable === true || (serverAuthAvailable === null && !isLocalhost)) {
+    return requestServerOAuthPopup(loginHint);
   }
   return requestImplicitToken(fallbackPrompt, loginHint);
 }
 
-export async function findCarryFile(): Promise<{ id: string } | null> {
+export async function findCarryFile(): Promise<{ id: string; modifiedTime?: string } | null> {
   const query = encodeURIComponent(`name='${DRIVE_FILE_NAME}' and trashed=false`);
-  const response = await googleFetch(`https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,modifiedTime)`);
+  const response = await googleFetch(
+    `https://www.googleapis.com/drive/v3/files?q=${query}&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime)`
+  );
   const payload = (await response.json()) as { files?: Array<{ id: string; modifiedTime?: string }> };
   return payload.files?.[0] ?? null;
 }
@@ -408,16 +463,7 @@ export async function signInWithGoogle(initialData: CarryDatabase): Promise<Driv
 
 export async function reconnectGoogleDrive(loginHint?: string): Promise<void> {
   if (await ensureDriveAccessToken()) return;
-  try {
-    await authorizeInteractive('', loginHint);
-  } catch (error) {
-    const message = error instanceof Error ? error.message.toLowerCase() : '';
-    if (message.includes('interaction_required') || message.includes('consent_required') || message.includes('login_required')) {
-      await authorizeInteractive('consent', loginHint);
-      return;
-    }
-    throw error;
-  }
+  await authorizeInteractive('consent', loginHint);
 }
 
 export function isTokenExpired(error: unknown): boolean {
