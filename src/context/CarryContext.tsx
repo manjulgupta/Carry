@@ -653,7 +653,9 @@ export function CarryProvider({ children }: { children: ReactNode }) {
       reconnect,
       logout,
       streaks: calculateStreaks(data),
-      activeTasks: Object.values(data.nodes).filter((node) => node.type === 'task' && node.status === 'open'),
+      activeTasks: Object.values(data.nodes)
+        .filter((node) => node.type === 'task' && node.status === 'open')
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       getAllowedChildTypes,
       addRootTrack,
       addChild,

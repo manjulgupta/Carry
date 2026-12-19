@@ -226,28 +226,45 @@ async function createApiError(response: Response): Promise<Error & { status?: nu
 }
 
 async function googleFetch(url: string, init: RequestInit = {}, allowRetry = true): Promise<Response> {
+  const method = (init.method || 'GET').toUpperCase();
+  const isDriveWrite = method !== 'GET' && (
+    url.includes('drive/v3/files') ||
+    url.includes('upload/drive/v3/files')
+  );
+  const notifyDriveWrite = (status: 'saved' | 'failed') => {
+    if (isDriveWrite) {
+      window.dispatchEvent(new CustomEvent('carry-drive-toast', { detail: { status } }));
+    }
+  };
+
   if (!hasDriveAccessToken()) {
     await silentRefreshAccessToken();
   }
 
-  const response = await fetch(url, {
-    cache: 'no-store',
-    ...init,
-    headers: { Authorization: `Bearer ${accessToken}`, ...(init.headers || {}) },
-  });
+  try {
+    const response = await fetch(url, {
+      cache: 'no-store',
+      ...init,
+      headers: { Authorization: `Bearer ${accessToken}`, ...(init.headers || {}) },
+    });
 
-  if (response.status === 401 && allowRetry) {
-    accessToken = '';
-    tokenExpiresAt = 0;
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
-    const refreshed = await silentRefreshAccessToken();
-    if (refreshed) {
-      return googleFetch(url, init, false);
+    if (response.status === 401 && allowRetry) {
+      accessToken = '';
+      tokenExpiresAt = 0;
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      const refreshed = await silentRefreshAccessToken();
+      if (refreshed) {
+        return googleFetch(url, init, false);
+      }
     }
-  }
 
-  if (!response.ok) throw await createApiError(response);
-  return response;
+    if (!response.ok) throw await createApiError(response);
+    notifyDriveWrite('saved');
+    return response;
+  } catch (error) {
+    notifyDriveWrite('failed');
+    throw error;
+  }
 }
 
 function requestImplicitToken(prompt: string, loginHint?: string): Promise<string> {

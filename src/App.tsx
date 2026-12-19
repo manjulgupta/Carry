@@ -7,6 +7,8 @@ import LogPage from './pages/LogPage';
 import TracksPage from './pages/TracksPage';
 import HistoryPage from './pages/HistoryPage';
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
+import DriveToast from './components/DriveToast';
+import { Analytics } from '@vercel/analytics/react';
 
 function LandingRoute() {
   const { isAuthenticated } = useCarry();
@@ -20,6 +22,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 
 export default function App() {
   return <div className="relative mx-auto min-h-[100dvh] w-full max-w-[430px] bg-[#FAF9F6] shadow-sm dark:bg-[#0B0C0E]">
+    <DriveToast />
     <Routes>
       <Route path="/" element={<LandingRoute />} />
       <Route path="/app" element={<ProtectedRoute><MainPage /></ProtectedRoute>} />
@@ -29,5 +32,6 @@ export default function App() {
       <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    <Analytics/>
   </div>;
 }
