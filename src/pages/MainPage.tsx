@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  Bell,
   CalendarDays,
   Check,
   ChevronLeft,
@@ -11,14 +12,18 @@ import {
   ListTodo,
   LogOut,
   Moon,
+  Pencil,
+  Plus,
   Sparkles,
   Sun,
   Trophy,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import BottomSheet from '../components/BottomSheet';
+import { openNotificationSettings } from '../services/notificationService';
 import CommonFooter from '../components/CommonFooter';
 import { useCarry } from '../context/CarryContext';
 import { useTheme } from '../context/ThemeContext';
@@ -80,6 +85,13 @@ const guideSteps = [
 export default function MainPage() {
   const {
     data,
+    profile,
+    workspaces,
+    activeWorkspaceId,
+    selectWorkspace,
+    addWorkspace,
+    renameWorkspace,
+    deleteWorkspace,
     activeTasks,
     streaks,
     syncStatus,
@@ -101,10 +113,15 @@ export default function MainPage() {
     () => Object.values(data.days).some((day) => day.logs.length > 0),
     [data.days]
   );
-  const sessionKey = `${data.meta.userEmail || 'demo'}_${data.meta.lastLoginAt || 'init'}`;
+  const sessionKey = `${profile.userEmail || 'demo'}_${profile.lastLoginAt || 'init'}`;
 
   const [brandReady, setBrandReady] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [workspacesOpen, setWorkspacesOpen] = useState(false);
+  const [workspaceName, setWorkspaceName] = useState('');
+  const [editingWorkspaceId, setEditingWorkspaceId] = useState<string | null>(null);
+  const [deletingWorkspaceId, setDeletingWorkspaceId] = useState<string | null>(null);
+  const [workspaceError, setWorkspaceError] = useState('');
   const [guideOpen, setGuideOpen] = useState(
     () => !hasAnyLogs && autoGuideShownSessionKey !== sessionKey
   );
@@ -204,12 +221,33 @@ export default function MainPage() {
             onClick={() => setMenuOpen((open) => !open)}
             className="grid min-h-[38px] min-w-[38px] place-items-center rounded-full bg-[#191918] text-xs font-semibold text-[#FAF9F6] ring-2 ring-black/5 transition active:scale-95 dark:bg-white dark:text-[#0B0D12] dark:ring-white/15"
           >
-            {data.meta.userInitials ||
+            {profile.userInitials ||
               (syncStatus === 'local_demo' ? 'DB' : '?')}
           </button>
 
           {menuOpen && (
             <div className="absolute left-0 top-12 w-56 rounded-2xl border border-[#E6E1D6] bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-[#151821]">
+              <button
+                onClick={() => {
+                  setWorkspaceName('');
+                  setEditingWorkspaceId(null);
+                  setDeletingWorkspaceId(null);
+                  setWorkspaceError('');
+                  setMenuOpen(false);
+                  setWorkspacesOpen(true);
+                }}
+                className="flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-sm font-medium hover:bg-[#F3F0E8] dark:hover:bg-white/5"
+              >
+                <FolderKanban size={16} />
+                <span>Workspaces</span>
+              </button>
+              <button
+                onClick={() => { setMenuOpen(false); openNotificationSettings(); }}
+                className="flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-sm font-medium hover:bg-[#F3F0E8] dark:hover:bg-white/5"
+              >
+                <Bell size={16} />
+                <span>Daily reminders</span>
+              </button>
               <button
                 onClick={() => {
                   toggleTheme();
@@ -287,6 +325,24 @@ export default function MainPage() {
           </button>
         </div>
       </header>
+
+      <BottomSheet open={workspacesOpen} onClose={() => setWorkspacesOpen(false)} title="Workspaces">
+        <div className="space-y-3">
+          <p className="text-sm text-[#63615C] dark:text-[#9CA3AF]">Keep work and personal tracks, plans, logs, and streaks separate.</p>
+          <div className="space-y-2">
+            {workspaces.map((workspace) => {
+              const isEditing = editingWorkspaceId === workspace.id;
+              const isDeleting = deletingWorkspaceId === workspace.id;
+              return <div key={workspace.id} className="rounded-xl border border-[#E6E4DD] p-3 dark:border-zinc-800">
+                {isEditing ? <div className="flex gap-2"><input autoFocus value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} className="min-h-[42px] min-w-0 flex-1 rounded-lg border border-[#E6E4DD] bg-transparent px-3 dark:border-zinc-800" /><button onClick={() => { try { renameWorkspace(workspace.id, workspaceName); setEditingWorkspaceId(null); setWorkspaceError(''); } catch (error) { setWorkspaceError(error instanceof Error ? error.message : 'Unable to rename workspace.'); } }} className="min-h-[42px] rounded-lg bg-[#191918] px-3 text-sm text-white dark:bg-white dark:text-black">Save</button></div> : <div className="flex items-center gap-2"><button onClick={() => { selectWorkspace(workspace.id); setWorkspacesOpen(false); }} className="min-h-[42px] min-w-0 flex-1 truncate text-left text-sm font-semibold">{workspace.name} {workspace.id === activeWorkspaceId && <span className="ml-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">Current</span>}</button><button aria-label={`Rename ${workspace.name}`} onClick={() => { setWorkspaceName(workspace.name); setEditingWorkspaceId(workspace.id); setWorkspaceError(''); }} className="grid min-h-[40px] min-w-[40px] place-items-center rounded-lg hover:bg-[#F1EFEA] dark:hover:bg-white/5"><Pencil size={15} /></button>{workspaces.length > 1 && <button aria-label={`Delete ${workspace.name}`} onClick={() => setDeletingWorkspaceId(workspace.id)} className="grid min-h-[40px] min-w-[40px] place-items-center rounded-lg text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"><Trash2 size={15} /></button>}</div>}
+                {isDeleting && <div className="mt-3 space-y-2 border-t border-rose-500/20 pt-3"><p className="text-sm text-rose-600 dark:text-rose-400">Delete “{workspace.name}” and all of its tracks, plans, and logs? This cannot be undone.</p><div className="flex gap-2"><button onClick={() => setDeletingWorkspaceId(null)} className="min-h-[40px] rounded-lg border border-[#E6E4DD] px-3 text-sm dark:border-zinc-800">Cancel</button><button onClick={() => { try { deleteWorkspace(workspace.id); setDeletingWorkspaceId(null); } catch (error) { setWorkspaceError(error instanceof Error ? error.message : 'Unable to delete workspace.'); } }} className="min-h-[40px] rounded-lg bg-rose-600 px-3 text-sm text-white">Delete</button></div></div>}
+              </div>;
+            })}
+          </div>
+          <div className="border-t border-[#E6E4DD] pt-3 dark:border-zinc-800"><label className="text-sm font-medium">New workspace</label><div className="mt-2 flex gap-2"><input value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} onFocus={() => setEditingWorkspaceId(null)} placeholder="e.g. Work" className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[#E6E4DD] bg-transparent px-3 dark:border-zinc-800" /><button onClick={() => { try { addWorkspace(workspaceName); setWorkspaceName(''); setWorkspaceError(''); } catch (error) { setWorkspaceError(error instanceof Error ? error.message : 'A workspace name is required.'); } }} className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-[#191918] px-3 text-sm font-medium text-white dark:bg-white dark:text-black"><Plus size={15} /> Add</button></div></div>
+          {workspaceError && <p className="text-sm text-rose-600 dark:text-rose-400">{workspaceError}</p>}
+        </div>
+      </BottomSheet>
 
       {/* SLIDE 1: PLANNED TODAY / PLANNED TOMORROW */}
       <section className={slide}>
@@ -451,6 +507,9 @@ export default function MainPage() {
 
         <div className="flex flex-1 flex-col gap-3">
           <div className="my-auto rounded-3xl border border-[#E6E1D6] bg-white/95 p-4 shadow-[0_8px_24px_-8px_rgba(25,25,24,0.07)] dark:border-white/10 dark:bg-gradient-to-b dark:from-[#171A23] dark:to-[#12141C] dark:shadow-none">
+            <p className="mb-3 text-center text-xs leading-5 text-[#6B6A65] dark:text-[#9CA3AF]">
+              Tap a date to edit logs for that day or set plans for the next day
+            </p>
             <div className="flex items-center justify-between">
               <button
                 aria-label="Previous month"

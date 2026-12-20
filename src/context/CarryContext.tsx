@@ -10,8 +10,9 @@ import {
   signInWithGoogle,
   uploadDriveData,
 } from '../services/driveService';
-import type { CarryDatabase, DayRecord, NodeStatus, NodeType, StreakStats, SyncStatus, TreeNode } from '../types';
+import type { CarryDatabase, DayRecord, NodeStatus, NodeType, StreakStats, SyncStatus, TreeNode, Workspace } from '../types';
 import { calculateStreaks, emptyDay } from '../utils/dateUtils';
+import { createWorkspace, normalizeDatabase } from '../utils/database';
 
 const CACHE_KEY = 'carry_data_cache';
 const SESSION_KEY = 'carry_session';
@@ -23,18 +24,19 @@ const makeId = () => crypto.randomUUID();
 
 export function createInitialDatabase(userName = '', userEmail = '', userInitials = ''): CarryDatabase {
   const timestamp = now();
+  const workspace = createWorkspace('Personal');
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     meta: { appName: 'Carry', userName, userEmail, userInitials, createdAt: timestamp, lastLoginAt: timestamp, updatedAt: timestamp },
-    nodes: {},
-    days: {},
+    activeWorkspaceId: workspace.id,
+    workspaces: { [workspace.id]: workspace },
   };
 }
 
 function readCache(): CarryDatabase {
   try {
-    const parsed = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null') as CarryDatabase | null;
-    if (parsed?.schemaVersion === 1 && parsed.meta && parsed.nodes && parsed.days) return parsed;
+    const parsed = normalizeDatabase(JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'));
+    if (parsed) return parsed;
   } catch {
     // Start clean when an old cache cannot be parsed
   }
@@ -140,7 +142,7 @@ export function taskPath(nodes: Record<string, TreeNode>, taskId: string): strin
   return parts.join(' > ');
 }
 
-function updateTaskPaths(data: CarryDatabase, taskIds: Set<string>): CarryDatabase {
+function updateTaskPaths(data: Workspace, taskIds: Set<string>): Workspace {
   const days = Object.fromEntries(
     Object.entries(data.days).map(([date, day]) => [
       date,
@@ -154,12 +156,12 @@ function updateTaskPaths(data: CarryDatabase, taskIds: Set<string>): CarryDataba
   return { ...data, days };
 }
 
-function withDay(data: CarryDatabase, date: string, change: (day: DayRecord) => DayRecord): CarryDatabase {
+function withDay(data: Workspace, date: string, change: (day: DayRecord) => DayRecord): Workspace {
   const day = data.days[date] ?? emptyDay(date);
   return { ...data, days: { ...data.days, [date]: change(day) } };
 }
 
-function assertTask(data: CarryDatabase, taskId: string): TreeNode {
+function assertTask(data: Workspace, taskId: string): TreeNode {
   const task = data.nodes[taskId];
   if (!task || task.type !== 'task') throw new Error('Choose an existing task.');
   if (task.status !== 'open') throw new Error('Closed tasks cannot be added to new plans or logs.');
@@ -167,7 +169,14 @@ function assertTask(data: CarryDatabase, taskId: string): TreeNode {
 }
 
 interface CarryContextValue {
-  data: CarryDatabase;
+  data: Workspace;
+  profile: CarryDatabase['meta'];
+  workspaces: Workspace[];
+  activeWorkspaceId: string;
+  selectWorkspace: (workspaceId: string) => void;
+  addWorkspace: (name: string) => string;
+  renameWorkspace: (workspaceId: string, name: string) => void;
+  deleteWorkspace: (workspaceId: string) => void;
   isAuthenticated: boolean;
   syncStatus: SyncStatus;
   showDemoNotice: boolean;
@@ -205,6 +214,8 @@ export function CarryProvider({ children }: { children: ReactNode }) {
   const fileIdRef = useRef<string | null>(initialState.fileId);
   const timeoutRef = useRef<number | null>(null);
   const syncInFlightRef = useRef(false);
+
+  const activeData = useCallback(() => dataRef.current.workspaces[dataRef.current.activeWorkspaceId], []);
 
   const persist = useCallback((next: CarryDatabase) => localStorage.setItem(CACHE_KEY, JSON.stringify(next)), []);
 
@@ -261,22 +272,20 @@ export function CarryProvider({ children }: { children: ReactNode }) {
       }
 
       const remote = await downloadDriveData(fileIdRef.current);
-      if (
-        localStorage.getItem(DIRTY_KEY) !== '1' &&
-        remote?.schemaVersion === 1 &&
-        remote.meta &&
-        remote.nodes &&
-        remote.days
-      ) {
+      const normalizedRemote = normalizeDatabase(remote);
+      if (localStorage.getItem(DIRTY_KEY) !== '1' && normalizedRemote) {
         const hasRemoteDiff =
-          remote.meta.updatedAt !== dataRef.current.meta.updatedAt ||
-          JSON.stringify(remote.days) !== JSON.stringify(dataRef.current.days) ||
-          JSON.stringify(remote.nodes) !== JSON.stringify(dataRef.current.nodes);
+          normalizedRemote.meta.updatedAt !== dataRef.current.meta.updatedAt ||
+          JSON.stringify(normalizedRemote.workspaces) !== JSON.stringify(dataRef.current.workspaces);
 
         if (hasRemoteDiff) {
-          dataRef.current = remote;
-          setData(remote);
-          persist(remote);
+          dataRef.current = normalizedRemote;
+          setData(normalizedRemote);
+          persist(normalizedRemote);
+        }
+        // Upgrade legacy Drive files on the first safe read.
+        if ((remote as { schemaVersion?: number }).schemaVersion === 1) {
+          await uploadDriveData(fileIdRef.current, normalizedRemote);
         }
       }
       setSyncStatus('synced');
@@ -301,9 +310,15 @@ export function CarryProvider({ children }: { children: ReactNode }) {
   }, [flushDrive]);
 
   const commit = useCallback(
-    (mutation: (previous: CarryDatabase) => CarryDatabase): CarryDatabase => {
-      const next = mutation(dataRef.current);
-      next.meta.updatedAt = now();
+    (mutation: (previous: Workspace) => Workspace): Workspace => {
+      const previous = dataRef.current;
+      const current = previous.workspaces[previous.activeWorkspaceId];
+      const nextWorkspace = { ...mutation(current), updatedAt: now() };
+      const next: CarryDatabase = {
+        ...previous,
+        meta: { ...previous.meta, updatedAt: now() },
+        workspaces: { ...previous.workspaces, [nextWorkspace.id]: nextWorkspace },
+      };
       dataRef.current = next;
       setData(next);
       persist(next);
@@ -311,7 +326,7 @@ export function CarryProvider({ children }: { children: ReactNode }) {
         localStorage.setItem(DIRTY_KEY, '1');
       }
       scheduleDriveSave();
-      return next;
+      return nextWorkspace;
     },
     [persist, scheduleDriveSave]
   );
@@ -422,7 +437,7 @@ export function CarryProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const getAllowedChildTypes = useCallback((parentId: string): NodeType[] => {
-    const parent = dataRef.current.nodes[parentId];
+    const parent = activeData().nodes[parentId];
     if (!parent || parent.type !== 'track') return [];
 
     // Tracks are flat containers: existing child tracks do not prevent tasks,
@@ -433,7 +448,7 @@ export function CarryProvider({ children }: { children: ReactNode }) {
   const addRootTrack = useCallback(
     (name?: string) => {
       const rootNames = new Set(
-        Object.values(dataRef.current.nodes)
+        Object.values(activeData().nodes)
           .filter((node) => node.parentId === null)
           .map((node) => node.name)
       );
@@ -457,7 +472,7 @@ export function CarryProvider({ children }: { children: ReactNode }) {
     (parentId: string, type: NodeType, name: string) => {
       const cleanName = name.trim();
       if (!cleanName) throw new Error('A name is required.');
-      const parent = dataRef.current.nodes[parentId];
+      const parent = activeData().nodes[parentId];
       if (!parent || parent.type !== 'track') throw new Error('Only tracks can contain children.');
       if (!getAllowedChildTypes(parentId).includes(type)) throw new Error('That child would break the track/task hierarchy.');
       const depth = (parent.depth + 1) as TreeNode['depth'];
@@ -545,7 +560,7 @@ export function CarryProvider({ children }: { children: ReactNode }) {
 
   const addPlan = useCallback(
     (date: string, taskId: string, note: string) => {
-      const task = assertTask(dataRef.current, taskId);
+      const task = assertTask(activeData(), taskId);
       const id = makeId();
       commit((previous) =>
         withDay(previous, date, (day) => ({
@@ -555,7 +570,7 @@ export function CarryProvider({ children }: { children: ReactNode }) {
       );
       return id;
     },
-    [commit]
+    [activeData, commit]
   );
 
   const updatePlan = useCallback(
@@ -582,7 +597,7 @@ export function CarryProvider({ children }: { children: ReactNode }) {
 
   const addLog = useCallback(
     (date: string, taskId: string, note: string, fromPlanId?: string) => {
-      const task = assertTask(dataRef.current, taskId);
+      const task = assertTask(activeData(), taskId);
       const id = makeId();
       commit((previous) =>
         withDay(previous, date, (day) => ({
@@ -592,7 +607,7 @@ export function CarryProvider({ children }: { children: ReactNode }) {
       );
       return id;
     },
-    [commit]
+    [activeData, commit]
   );
 
   const savePlanLog = useCallback(
@@ -637,6 +652,53 @@ export function CarryProvider({ children }: { children: ReactNode }) {
     [commit]
   );
 
+  const commitDatabase = useCallback((next: CarryDatabase) => {
+    next.meta.updatedAt = now();
+    dataRef.current = next;
+    setData(next);
+    persist(next);
+    if (localStorage.getItem(SESSION_KEY) === 'google') localStorage.setItem(DIRTY_KEY, '1');
+    scheduleDriveSave();
+  }, [persist, scheduleDriveSave]);
+
+  const selectWorkspace = useCallback((workspaceId: string) => {
+    if (!dataRef.current.workspaces[workspaceId] || workspaceId === dataRef.current.activeWorkspaceId) return;
+    commitDatabase({ ...dataRef.current, activeWorkspaceId: workspaceId });
+  }, [commitDatabase]);
+
+  const addWorkspace = useCallback((name: string) => {
+    const cleanName = name.trim();
+    if (!cleanName) throw new Error('A workspace name is required.');
+    const workspace = createWorkspace(cleanName);
+    commitDatabase({
+      ...dataRef.current,
+      activeWorkspaceId: workspace.id,
+      workspaces: { ...dataRef.current.workspaces, [workspace.id]: workspace },
+    });
+    return workspace.id;
+  }, [commitDatabase]);
+
+  const renameWorkspace = useCallback((workspaceId: string, name: string) => {
+    const cleanName = name.trim();
+    if (!cleanName) throw new Error('A workspace name is required.');
+    const workspace = dataRef.current.workspaces[workspaceId];
+    if (!workspace) return;
+    commitDatabase({
+      ...dataRef.current,
+      workspaces: { ...dataRef.current.workspaces, [workspaceId]: { ...workspace, name: cleanName, updatedAt: now() } },
+    });
+  }, [commitDatabase]);
+
+  const deleteWorkspace = useCallback((workspaceId: string) => {
+    const current = dataRef.current;
+    if (!current.workspaces[workspaceId]) return;
+    if (Object.keys(current.workspaces).length <= 1) throw new Error('Keep at least one workspace.');
+    const workspaces = { ...current.workspaces };
+    delete workspaces[workspaceId];
+    const activeWorkspaceId = current.activeWorkspaceId === workspaceId ? Object.keys(workspaces)[0] : current.activeWorkspaceId;
+    commitDatabase({ ...current, activeWorkspaceId, workspaces });
+  }, [commitDatabase]);
+
   const dismissDemoNotice = useCallback(() => {
     localStorage.setItem(DEMO_NOTICE_KEY, '1');
     setShowDemoNotice(false);
@@ -644,7 +706,14 @@ export function CarryProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<CarryContextValue>(
     () => ({
-      data,
+      data: data.workspaces[data.activeWorkspaceId],
+      profile: data.meta,
+      workspaces: Object.values(data.workspaces).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+      activeWorkspaceId: data.activeWorkspaceId,
+      selectWorkspace,
+      addWorkspace,
+      renameWorkspace,
+      deleteWorkspace,
       isAuthenticated,
       syncStatus,
       showDemoNotice,
@@ -652,8 +721,8 @@ export function CarryProvider({ children }: { children: ReactNode }) {
       signIn,
       reconnect,
       logout,
-      streaks: calculateStreaks(data),
-      activeTasks: Object.values(data.nodes)
+      streaks: calculateStreaks(data.workspaces[data.activeWorkspaceId]),
+      activeTasks: Object.values(data.workspaces[data.activeWorkspaceId].nodes)
         .filter((node) => node.type === 'task' && node.status === 'open')
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       getAllowedChildTypes,
@@ -680,6 +749,10 @@ export function CarryProvider({ children }: { children: ReactNode }) {
       signIn,
       reconnect,
       logout,
+      selectWorkspace,
+      addWorkspace,
+      renameWorkspace,
+      deleteWorkspace,
       getAllowedChildTypes,
       addRootTrack,
       addChild,

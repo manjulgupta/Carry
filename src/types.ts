@@ -37,7 +37,7 @@ export interface DayRecord {
 }
 
 export interface CarryDatabase {
-  schemaVersion: 1;
+  schemaVersion: 2;
   meta: {
     appName: 'Carry';
     userName: string;
@@ -47,6 +47,15 @@ export interface CarryDatabase {
     lastLoginAt: string;
     updatedAt: string;
   };
+  activeWorkspaceId: string;
+  workspaces: Record<string, Workspace>;
+}
+
+export interface Workspace {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
   nodes: Record<string, TreeNode>;
   days: Record<string, DayRecord>;
 }

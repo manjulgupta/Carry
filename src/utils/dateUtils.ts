@@ -1,4 +1,4 @@
-import type { CarryDatabase, DayRecord, StreakStats } from '../types';
+import type { DayRecord, StreakStats, Workspace } from '../types';
 
 export function toLocalDateKey(date: Date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -26,14 +26,14 @@ export function emptyDay(date: string): DayRecord {
   return { date, isHoliday: false, plans: [], logs: [] };
 }
 
-function dayState(days: CarryDatabase['days'], date: string) {
+function dayState(days: Workspace['days'], date: string) {
   const day = days[date];
   const isHoliday = Boolean(day?.isHoliday);
   const isLogged = !isHoliday && (day?.logs.length ?? 0) > 0;
   return { isHoliday, isLogged, isMissed: !isHoliday && !isLogged };
 }
 
-export function calculateStreaks(database: CarryDatabase, today = toLocalDateKey()): StreakStats {
+export function calculateStreaks(database: Pick<Workspace, 'days'>, today = toLocalDateKey()): StreakStats {
   const { days } = database;
   const stateToday = dayState(days, today);
   let currentStreak = stateToday.isLogged ? 1 : 0;

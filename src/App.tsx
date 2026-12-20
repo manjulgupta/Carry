@@ -8,6 +8,7 @@ import TracksPage from './pages/TracksPage';
 import HistoryPage from './pages/HistoryPage';
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 import DriveToast from './components/DriveToast';
+import NotificationSheet from './components/NotificationSheet';
 import { Analytics } from '@vercel/analytics/react';
 
 function LandingRoute() {
@@ -23,6 +24,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 export default function App() {
   return <div className="relative mx-auto min-h-[100dvh] w-full max-w-[430px] bg-[#FAF9F6] shadow-sm dark:bg-[#0B0C0E]">
     <DriveToast />
+    <NotificationSheet />
     <Routes>
       <Route path="/" element={<LandingRoute />} />
       <Route path="/app" element={<ProtectedRoute><MainPage /></ProtectedRoute>} />

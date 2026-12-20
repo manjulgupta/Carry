@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { runReminderSchedule } from '../server/reminder-schedule.js';
 
 const COOKIE_NAME = 'carry_rt';
 const STATE_COOKIE_NAME = 'carry_oauth_state';
@@ -113,6 +114,23 @@ export default async function handler(req, res) {
   const origin = `${proto}://${host}`;
   const redirectUri = `${origin}/api/google-auth`;
   const reqUrl = new URL(req.url || '/api/google-auth', origin);
+
+  // Vercel invokes this endpoint once a day with CRON_SECRET.
+  if (req.method === 'GET' && (headerValue(req.headers, 'x-vercel-cron-schedule') ||
+      headerValue(req.headers, 'authorization').startsWith('Bearer '))) {
+    const secret = process.env.CRON_SECRET;
+    if (!secret || headerValue(req.headers, 'authorization') !== 'Bearer ' + secret) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    try {
+      await runReminderSchedule();
+      res.status(200).json({ ok: true });
+    } catch {
+      res.status(503).json({ error: 'Reminder scheduling failed' });
+    }
+    return;
+  }
 
   if (req.method === 'GET') {
     const action = reqUrl.searchParams.get('action');

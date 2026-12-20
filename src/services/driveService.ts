@@ -1,5 +1,6 @@
 import { GOOGLE_CLIENT_ID } from '../config';
 import type { CarryDatabase, SyncStatus } from '../types';
+import { normalizeDatabase } from '../utils/database';
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file openid profile email';
 const DRIVE_FILE_NAME = 'carry_data.json';
@@ -453,7 +454,9 @@ export async function signInWithGoogle(initialData: CarryDatabase): Promise<Driv
   let fileId: string;
 
   if (file) {
-    data = await downloadDriveData(file.id);
+    const downloaded = normalizeDatabase(await downloadDriveData(file.id));
+    if (!downloaded) throw new Error('Your carry_data.json has an unsupported format.');
+    data = downloaded;
     fileId = file.id;
     data.meta.userName = data.meta.userName || profile.name || 'Carry User';
     data.meta.userEmail = data.meta.userEmail || profile.email || '';

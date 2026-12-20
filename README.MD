@@ -18,6 +18,7 @@ Carry is a static, mobile-first personal daily work logger and next-day planner 
 - **4-Level Track & Task Hierarchy:** Organize projects into up to 3 levels of Tracks plus leaf Tasks (`Track → Sub-track → Sub-track → Task`) with mutual exclusion (a track can contain either sub-tracks or tasks, not both), cascading open/close status, synced path updates on rename, and permanent cascade deletion.
 - **AI-Ready History & Exports:** Filter logs using a cascading track/task checklist and local date range, view grouped **By Date** (`Day → Track → Task → Log`) or **By Track** (`Track → Task → Day → Log`), and export structured `.json` (for Gemini, Claude, ChatGPT, self-reviews, and resume bullets) or readable `.txt` files.
 - **Mobile-First Ergonomics & Dual Themes:** Centered `max-w-[430px]` layout, scroll-snap slides on the landing and home views, portaled `BottomSheet` drawers, local-timezone date keys (`YYYY-MM-DD`), and **Warm Light Editorial** (`#FAF9F6`) / **Dark Craft** (`#0B0C0E`) themes synced to OS preference or toggled manually.
+- **Separate Workspaces:** Keep work, personal projects, and other contexts in independent tracks, plans, logs, and streaks; manage them from the profile menu.
 
 ---
 
@@ -123,7 +124,7 @@ Carry stores data in a flat, ID-indexed JSON document while snapshotting `taskPa
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "meta": {
     "appName": "Carry",
     "userName": "Alex Builder",
@@ -133,13 +134,22 @@ Carry stores data in a flat, ID-indexed JSON document while snapshotting `taskPa
     "lastLoginAt": "2026-12-13T12:00:00.000Z",
     "updatedAt": "2026-12-13T12:00:00.000Z"
   },
-  "nodes": {},
-  "days": {}
+  "activeWorkspaceId": "workspace-id",
+  "workspaces": {
+    "workspace-id": {
+      "id": "workspace-id",
+      "name": "Personal",
+      "createdAt": "2026-12-13T12:00:00.000Z",
+      "updatedAt": "2026-12-13T12:00:00.000Z",
+      "nodes": {},
+      "days": {}
+    }
+  }
 }
 ```
 
-- `nodes`: Dictionary of `TreeNode` entries (`type: 'track' | 'task'`, `depth: 1 | 2 | 3 | 4`, `status: 'open' | 'closed'`).
-- `days`: Dictionary keyed by local date (`YYYY-MM-DD`), each containing `{ date, isHoliday, plans, logs }`.
+- `workspaces`: Dictionary of named workspaces, each with its own `nodes` and `days`.
+- Version-1 files are migrated automatically into one `Personal` workspace without changing task IDs, plans, logs, or profile metadata.
 
 ---
 
@@ -151,3 +161,17 @@ Carry builds to a static `dist/` directory (`npm run build`) and includes SPA fa
 - **Cloudflare Pages:** Configured via `public/_redirects` (`/* /index.html 200`).
 
 Be sure to add `VITE_GOOGLE_CLIENT_ID` (and optionally `VITE_FEEDBACK_FORM_URL`) in your deployment environment variables and authorize your production origin in Google Cloud Console.
+
+## Daily push reminders
+
+Visitors can opt in from a toast, selecting the 9 AM task review, 5 PM work log, and 9 PM plan review reminders. All three are checked by default. The profile menu lets users change choices or turn reminders off. Delivery uses the device’s local timezone as reported to OneSignal and works with Carry closed. Browser and service delivery delays can apply.
+
+### Owner setup
+
+1. Create a free [OneSignal](https://onesignal.com/) app. Configure **Web Push** for your production HTTPS origin using Custom Code setup. Keep the worker at `/OneSignalSDKWorker.js`.
+2. In Vercel, set `VITE_ONESIGNAL_APP_ID` to the OneSignal App ID, `ONESIGNAL_REST_API_KEY` to the App API key, and `CRON_SECRET` to a long random secret. Keep the API key and secret server-side. Optionally set `CARRY_PUBLIC_URL` to your production origin.
+3. Redeploy to production. Vercel’s daily cron schedules the three timezone-based messages through OneSignal. Test on the production site after opting in.
+
+The free OneSignal plan currently limits each web push send to 10,000 subscribers. OneSignal stores push subscriptions and reminder tags. Planner entries remain in the user’s Drive. No visitor setup is required beyond browser permission. On iOS, users must add Carry to the Home Screen and open it there for web push.
+
+If you previously installed the experimental Google Apps Script scheduler, remove its trigger to avoid duplicate reminders. VAPID variables from that implementation are no longer used.
