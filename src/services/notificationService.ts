@@ -21,6 +21,9 @@ export function notificationsConfigured() { return Boolean(appId); }
 export function notificationsSupported() {
   return window.isSecureContext && 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
 }
+export function getNotificationPermission(): NotificationPermission {
+  return typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'denied';
+}
 export function readReminderPreferences(): { enabled: boolean; choices: ReminderPreferences } {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');

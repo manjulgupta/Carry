@@ -418,7 +418,7 @@ export default function MainPage() {
             onClick={() => navigate('/tracks')}
             className="flex min-h-[60px] w-full items-center gap-3.5 rounded-2xl border border-[#E6E1D6] bg-white/95 px-4 py-3 text-left shadow-[0_4px_14px_-6px_rgba(25,25,24,0.06)] transition hover:bg-[#F5F2EB] active:scale-[0.99] dark:border-white/10 dark:bg-gradient-to-b dark:from-[#171A23] dark:to-[#12141C] dark:shadow-none"
           >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-500/12 text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300">
               <FolderKanban size={19} />
             </span>
             <span className="min-w-0 flex-1">
@@ -565,8 +565,20 @@ export default function MainPage() {
           className="pointer-events-none absolute -right-20 top-1/4 -z-10 h-72 w-72 rounded-full bg-emerald-400/12 blur-3xl dark:bg-emerald-500/12"
         />
 
-        <div className="flex flex-1 flex-col gap-4">
-          <div className="flex flex-1 flex-col justify-center">
+        <div className="flex flex-1 min-h-0 flex-col gap-4">
+          <div className="flex flex-1 min-h-0 flex-col justify-center">
+            <div className="relative mx-auto mb-4 flex shrink-0 items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute h-24 w-24 rounded-full bg-amber-400/25 blur-2xl dark:bg-amber-400/15"
+              />
+              <img
+                src="/icons/transparent.png"
+                alt=""
+                aria-hidden="true"
+                className="relative h-auto w-auto max-h-[min(24dvh,190px)] max-w-full object-contain drop-shadow-[0_12px_22px_rgba(245,158,11,0.22)] dark:drop-shadow-[0_12px_26px_rgba(99,102,241,0.32)]"
+              />
+            </div>
             <span className="text-[11px] font-semibold tracking-[0.18em] text-emerald-700 dark:text-emerald-400">
               DAILY RITUAL
             </span>

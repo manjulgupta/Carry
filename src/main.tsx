@@ -4,7 +4,10 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { CarryProvider } from './context/CarryContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { initPwa } from './services/pwaService';
 import './index.css';
+
+initPwa();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

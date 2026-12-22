@@ -36,6 +36,8 @@ export async function runReminderSchedule() {
         headings: { en: 'Carry · ' + reminder.title },
         contents: { en: reminder.body },
         url: origin + '/app',
+        chrome_web_icon: origin + '/icons/web-app-manifest-192x192.png',
+        firefox_icon: origin + '/icons/web-app-manifest-192x192.png',
         delayed_option: 'timezone',
         delivery_time_of_day: reminder.time,
         throttle_rate_per_minute: 0,
