@@ -76,8 +76,9 @@ export async function enableReminders(choices: ReminderPreferences) {
   const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
   if (permission !== 'granted') throw new Error('Notifications are blocked. You can allow them in your browser’s site settings.');
   const sdk = await loadSDK();
-  await sdk.User.addTags(tags(choices));
+  // Create the subscription first so the tags attach to the push subscription.
   await sdk.User.PushSubscription.optIn();
+  await sdk.User.addTags(tags(choices));
   savePreferences(true, choices);
 }
 

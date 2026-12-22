@@ -10,7 +10,29 @@ import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 import DriveToast from './components/DriveToast';
 import InstallAppNudge from './components/InstallAppNudge';
 import NotificationSheet from './components/NotificationSheet';
-import { Analytics } from '@vercel/analytics/react';
+import { Analytics, type BeforeSendEvent } from '@vercel/analytics/react';
+
+const bootParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+let initialRef = bootParams?.get('ref') || bootParams?.get('utm_source') || null;
+
+function mapRefToPagePath(event: BeforeSendEvent): BeforeSendEvent {
+  try {
+    const url = new URL(event.url);
+    const rawRef = url.searchParams.get('ref') || url.searchParams.get('utm_source') || initialRef;
+    initialRef = null;
+    if (rawRef) {
+      const slug = rawRef.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 36);
+      if (slug) {
+        url.pathname = `/via/${slug}`;
+        url.search = '';
+        return { ...event, url: url.toString() };
+      }
+    }
+  } catch {
+    // Fall back to default pageview URL
+  }
+  return event;
+}
 
 function LandingRoute() {
   const { isAuthenticated } = useCarry();
@@ -38,6 +60,6 @@ export default function App() {
       <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
-    <Analytics/>
+    <Analytics beforeSend={mapRefToPagePath} />
   </div>;
 }

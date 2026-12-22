@@ -170,7 +170,8 @@ Visitors can opt in from a toast, selecting the 9 AM task review, 5 PM work log,
 
 1. Create a free [OneSignal](https://onesignal.com/) app. Configure **Web Push** for your production HTTPS origin using Custom Code setup. Keep the worker at `/OneSignalSDKWorker.js`.
 2. In Vercel, set `VITE_ONESIGNAL_APP_ID` to the OneSignal App ID, `ONESIGNAL_REST_API_KEY` to the App API key, and `CRON_SECRET` to a long random secret. Keep the API key and secret server-side. Optionally set `CARRY_PUBLIC_URL` to your production origin.
-3. Redeploy to production. Vercel’s daily cron schedules the three timezone-based messages through OneSignal. Test on the production site after opting in.
+3. Redeploy to production. The daily Vercel cron at `0 17 * * *` UTC calls `GET /api/send-reminder` and schedules the three timezone-based messages through OneSignal. Hobby plans allow one cron run per day and may fire within the scheduled hour. To send from an external pinger instead (for example cron-job.org at fixed IST times), call `GET /api/send-reminder?secret=<CRON_SECRET>`; POST is also accepted.
+4. Check the cron response in the Vercel logs. `401` means the secret does not match. `500` means `CRON_SECRET` is missing. `502` includes the OneSignal error message.
 
 The free OneSignal plan currently limits each web push send to 10,000 subscribers. OneSignal stores push subscriptions and reminder tags. Planner entries remain in the user’s Drive. No visitor setup is required beyond browser permission. On iOS, users must add Carry to the Home Screen and open it there for web push.
 

@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 
+// Times are in each user's local timezone and must match the UI in NotificationSheet.tsx.
 const reminders = [
-  { kind: 'morning', time: '09:00', title: 'Today’s tasks', body: 'Glance at today’s listed tasks and choose your first step.' },
-  { kind: 'log', time: '14:00', title: 'Log your work', body: 'Take a moment to log what you worked on today.' },
-  { kind: 'plan', time: '21:00', title: 'Tomorrow’s plan', body: 'Review tomorrow’s plans and set your first step.' },
+  { kind: 'morning', time: '9:00AM', title: 'Today’s tasks', body: 'Glance at today’s listed tasks and choose your first step.' },
+  { kind: 'log', time: '5:00PM', title: 'Log your work', body: 'Take a moment to log what you worked on today.' },
+  { kind: 'plan', time: '9:00PM', title: 'Tomorrow’s plan', body: 'Review tomorrow’s plans and set your first step.' },
 ];
 
 // Stable per UTC day and reminder, so retries cannot create duplicate messages.
@@ -18,12 +19,12 @@ function idempotencyKey(day, kind) {
 export async function runReminderSchedule() {
   const appId = process.env.VITE_ONESIGNAL_APP_ID;
   const apiKey = process.env.ONESIGNAL_REST_API_KEY;
-  if (!appId || !apiKey) throw new Error('OneSignal is not configured');
+  if (!appId || !apiKey) throw new Error('OneSignal is not configured (missing VITE_ONESIGNAL_APP_ID or ONESIGNAL_REST_API_KEY)');
   const day = new Date().toISOString().slice(0, 10);
   const origin = process.env.CARRY_PUBLIC_URL ||
     (process.env.VERCEL_PROJECT_PRODUCTION_URL ? 'https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL : 'https://carry-teal.vercel.app');
 
-  await Promise.all(reminders.map(async reminder => {
+  const settled = await Promise.allSettled(reminders.map(async reminder => {
     const response = await fetch('https://api.onesignal.com/notifications', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Key ' + apiKey },
@@ -44,7 +45,24 @@ export async function runReminderSchedule() {
       }),
       signal: AbortSignal.timeout(12000),
     });
-    if (!response.ok) throw new Error('OneSignal scheduling failed');
+
+    const text = await response.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+
+    if (!response.ok) {
+      const detail = data?.errors ? JSON.stringify(data.errors) : (data?.error || text || 'unknown error');
+      throw new Error(`${reminder.kind} reminder failed (${response.status}): ${detail}`);
+    }
+
     // OneSignal may return no message ID when there are no matching subscribers.
+    return { kind: reminder.kind, id: data?.id || null, skipped: !data?.id };
   }));
+
+  const failures = settled.filter(r => r.status === 'rejected').map(r => r.reason);
+  if (failures.length > 0) {
+    throw new Error(failures.map(f => (f instanceof Error ? f.message : String(f))).join('; '));
+  }
+
+  return settled.map(r => r.value);
 }
