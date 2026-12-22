@@ -36,6 +36,67 @@
   animation: drive-toast-leave 260ms cubic-bezier(0.4, 0, 1, 1) both;
 }
 
+@keyframes notif-popup-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes notif-ring-pulse {
+  0% {
+    transform: scale(0.88);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+@keyframes notif-bell-sway {
+  0%, 72%, 100% {
+    transform: rotate(0deg);
+  }
+  78% {
+    transform: rotate(-10deg);
+  }
+  84% {
+    transform: rotate(8deg);
+  }
+  90% {
+    transform: rotate(-5deg);
+  }
+  95% {
+    transform: rotate(3deg);
+  }
+}
+
+.notif-popup-enter {
+  animation: notif-popup-enter 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.notif-ring-pulse {
+  animation: notif-ring-pulse 2.6s ease-out infinite;
+}
+
+.notif-bell-sway {
+  transform-origin: 50% 14%;
+  animation: notif-bell-sway 4.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notif-popup-enter,
+  .notif-ring-pulse,
+  .notif-bell-sway {
+    animation: none;
+  }
+}
+
 @layer base {
   html { background: #FAF9F6; }
   html.dark { background: #0B0C0E; }

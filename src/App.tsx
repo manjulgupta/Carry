@@ -47,9 +47,9 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 export default function App() {
   return <div className="relative mx-auto min-h-[100dvh] w-full max-w-[430px] bg-[#FAF9F6] shadow-sm dark:bg-[#0B0C0E]">
     <DriveToast />
+    <NotificationSheet />
     <div className="pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-[398px] -translate-x-1/2 flex-col gap-2">
       <InstallAppNudge />
-      <NotificationSheet />
     </div>
     <Routes>
       <Route path="/" element={<LandingRoute />} />

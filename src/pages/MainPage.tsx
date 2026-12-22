@@ -136,6 +136,19 @@ export default function MainPage() {
   }, [hasAnyLogs, sessionKey]);
 
   useEffect(() => {
+    if (guideOpen) {
+      document.body.dataset.carryGuideOpen = 'true';
+    } else {
+      delete document.body.dataset.carryGuideOpen;
+    }
+    window.dispatchEvent(new Event('carry-guide-visibility'));
+    return () => {
+      delete document.body.dataset.carryGuideOpen;
+      window.dispatchEvent(new Event('carry-guide-visibility'));
+    };
+  }, [guideOpen]);
+
+  useEffect(() => {
     if (!guideOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setGuideOpen(false);

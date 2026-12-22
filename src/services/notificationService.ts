@@ -1,4 +1,9 @@
 export type ReminderPreferences = { morning: boolean; log: boolean; plan: boolean };
+export type StoredReminderState = {
+  enabled: boolean;
+  choices: ReminderPreferences;
+  explicitlyDisabled: boolean;
+};
 export const DEFAULT_PREFERENCES: ReminderPreferences = { morning: true, log: true, plan: true };
 const STORAGE_KEY = 'carry_reminder_preferences';
 const EVENT = 'carry-open-notification-settings';
@@ -24,16 +29,20 @@ export function notificationsSupported() {
 export function getNotificationPermission(): NotificationPermission {
   return typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'denied';
 }
-export function readReminderPreferences(): { enabled: boolean; choices: ReminderPreferences } {
+export function readReminderPreferences(): StoredReminderState {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-    return { enabled: saved?.enabled === true, choices: { ...DEFAULT_PREFERENCES, ...saved?.choices } };
+    return {
+      enabled: saved?.enabled === true,
+      choices: { ...DEFAULT_PREFERENCES, ...saved?.choices },
+      explicitlyDisabled: saved?.explicitlyDisabled === true,
+    };
   } catch {
-    return { enabled: false, choices: { ...DEFAULT_PREFERENCES } };
+    return { enabled: false, choices: { ...DEFAULT_PREFERENCES }, explicitlyDisabled: false };
   }
 }
-function savePreferences(enabled: boolean, choices: ReminderPreferences) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ enabled, choices }));
+function savePreferences(enabled: boolean, choices: ReminderPreferences, explicitlyDisabled = false) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ enabled, choices, explicitlyDisabled }));
 }
 
 let sdkPromise: Promise<OneSignalSDK> | null = null;
@@ -88,19 +97,46 @@ export async function resumeReminders() {
   }
 }
 
+export type PushSubscriptionCheck = 'subscribed' | 'unsubscribed' | 'unknown';
+
+export async function syncPushSubscriptionState(): Promise<PushSubscriptionCheck> {
+  if (!appId || !notificationsSupported()) return 'unknown';
+  if (Notification.permission !== 'granted') return 'unsubscribed';
+  const current = readReminderPreferences();
+  if (current.enabled) {
+    try {
+      await loadSDK();
+    } catch {
+      // Keep local enabled state intact if SDK fails transiently
+    }
+    return 'subscribed';
+  }
+  try {
+    const sdk = await loadSDK();
+    if (sdk.User.PushSubscription.optedIn) {
+      savePreferences(true, current.choices, false);
+      return 'subscribed';
+    }
+    return 'unsubscribed';
+  } catch {
+    return 'unknown';
+  }
+}
+
 export async function updateReminderChoices(choices: ReminderPreferences) {
   const sdk = await loadSDK();
   await sdk.User.addTags(tags(choices));
-  savePreferences(true, choices);
+  savePreferences(true, choices, false);
 }
 
 export async function disableReminders(choices: ReminderPreferences) {
   const sdk = await loadSDK();
   await sdk.User.PushSubscription.optOut();
-  savePreferences(false, choices);
+  savePreferences(false, choices, true);
 }
 
 export function openNotificationSettings() {
   window.dispatchEvent(new Event(EVENT));
 }
 export const notificationSettingsEvent = EVENT;
+export const notificationStorageKey = STORAGE_KEY;
