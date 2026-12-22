@@ -13,6 +13,7 @@ import {
 export default function InstallAppNudge() {
   const [installState, setInstallState] = useState(getInstallState);
   const [dismissed, setDismissed] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -42,11 +43,22 @@ export default function InstallAppNudge() {
 
   const showToast = !installState.installed && !dismissed;
 
+  useEffect(() => {
+    if (!showToast) return;
+    setLeaving(false);
+    const fadeId = window.setTimeout(() => setLeaving(true), 5000);
+    const hideId = window.setTimeout(() => setDismissed(true), 5300);
+    return () => {
+      window.clearTimeout(fadeId);
+      window.clearTimeout(hideId);
+    };
+  }, [showToast]);
+
   return (
     <>
       {showToast && (
         <aside
-          className="pointer-events-auto flex w-full items-center gap-2 rounded-2xl border border-[#E6E1D6] bg-white p-3 text-[#191918] shadow-xl dark:border-white/10 dark:bg-[#171A23] dark:text-white"
+          className={`pointer-events-auto flex w-full items-center gap-2 rounded-2xl border border-[#E6E1D6] bg-white p-3 text-[#191918] shadow-xl transition-all duration-300 ease-out dark:border-white/10 dark:bg-[#171A23] dark:text-white ${leaving ? 'pointer-events-none -translate-y-2 scale-95 opacity-0' : 'translate-y-0 scale-100 opacity-100'}`}
           aria-label="Add Carry to Home Screen"
         >
           <Smartphone size={19} className="shrink-0" />

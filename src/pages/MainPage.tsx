@@ -583,7 +583,7 @@ export default function MainPage() {
               DAILY RITUAL
             </span>
             <h2 className="mt-2 text-3xl font-semibold tracking-tight">
-              Keep the thread.
+              Carry the thread.
             </h2>
             <p className="mt-1.5 text-sm text-[#63615C] dark:text-[#9CA3AF]">
               Record today’s progress and line up tomorrow’s focus in two calm

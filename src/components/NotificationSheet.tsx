@@ -19,6 +19,7 @@ export default function NotificationSheet() {
   const [choices, setChoices] = useState<ReminderPreferences>(DEFAULT_PREFERENCES);
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const configured = notificationsConfigured();
@@ -87,10 +88,21 @@ export default function NotificationSheet() {
   }
 
   const showToast = configured && supported && !isEnabled && !dismissed && permission !== 'denied';
+
+  useEffect(() => {
+    if (!showToast) return;
+    setLeaving(false);
+    const fadeId = window.setTimeout(() => setLeaving(true), 5000);
+    const hideId = window.setTimeout(() => setDismissed(true), 5300);
+    return () => {
+      window.clearTimeout(fadeId);
+      window.clearTimeout(hideId);
+    };
+  }, [showToast]);
   const primary = 'min-h-[44px] rounded-xl bg-[#191918] px-4 text-sm font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-black';
 
   return <>
-    {showToast && <aside className="pointer-events-auto flex w-full items-center gap-2 rounded-2xl border border-[#E6E1D6] bg-white p-3 text-[#191918] shadow-xl dark:border-white/10 dark:bg-[#171A23] dark:text-white" aria-label="Notification invitation">
+    {showToast && <aside className={`pointer-events-auto flex w-full items-center gap-2 rounded-2xl border border-[#E6E1D6] bg-white p-3 text-[#191918] shadow-xl transition-all duration-300 ease-out dark:border-white/10 dark:bg-[#171A23] dark:text-white ${leaving ? 'pointer-events-none -translate-y-2 scale-95 opacity-0' : 'translate-y-0 scale-100 opacity-100'}`} aria-label="Notification invitation">
       <Bell size={19} className="shrink-0" />
       <button className="min-h-[40px] flex-1 text-left" onClick={() => {
         setChoices(saved.choices); setError(''); setOpen(true);

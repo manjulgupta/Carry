@@ -3,7 +3,9 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FEEDBACK_FORM_URL } from '../config';
 
-const inviteText = 'Stopped losing 30 mins every morning figuring out where I left off. Using Carry — a minimalist daily work log + next-day planner that saves straight to your own Google Drive: ';
+const inviteText = `I used Carry for 7 days and it really boosted my productivity. I start my mornings knowing exactly what to do.
+
+Try it for just a week and see the difference: `;
 
 export default function CommonFooter() {
   const [copied, setCopied] = useState(false);
