@@ -1,25 +1,4 @@
-import {
-  ArrowRight,
-  Bell,
-  CalendarDays,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Circle,
-  FolderKanban,
-  History,
-  Info,
-  ListTodo,
-  LogOut,
-  Moon,
-  Pencil,
-  Plus,
-  Sparkles,
-  Sun,
-  Trophy,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { ArrowRight, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, FolderKanban, History, Info, ListTodo, LogOut, Moon, Pencil, Plus, Sparkles, Sun, Trophy, Trash2, X, } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import BottomSheet from '../components/BottomSheet';
@@ -79,6 +58,14 @@ const guideSteps = [
       'bg-indigo-500/15 text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300',
     title: 'Set tomorrow’s starting point',
     body: 'Queue your next-day plan before wrapping up—it greets you right here tomorrow morning.',
+  },
+  {
+    step: '4',
+    icon: CalendarDays,
+    badgeStyle:
+      'bg-sky-500/15 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300',
+    title: 'Add future plans',
+    body: 'Add future plans by clicking a date in the calendar.',
   },
 ];
 
@@ -297,13 +284,12 @@ export default function MainPage() {
 
           <span
             title={syncStatus}
-            className={`ml-1 h-2 w-2 rounded-full ${
-              syncStatus === 'synced'
-                ? 'bg-emerald-500'
-                : syncStatus === 'token_expired'
-                  ? 'bg-rose-500'
-                  : 'bg-amber-500'
-            }`}
+            className={`ml-1 h-2 w-2 rounded-full ${syncStatus === 'synced'
+              ? 'bg-emerald-500'
+              : syncStatus === 'token_expired'
+                ? 'bg-rose-500'
+                : 'bg-amber-500'
+              }`}
           />
 
           {syncStatus === 'token_expired' && (
@@ -368,9 +354,20 @@ export default function MainPage() {
             <span>{formatDay(target)}</span>
           </div>
 
-          <h1 className="mt-2.5 text-3xl font-semibold tracking-tight">
-            {todayDone ? 'Planned Tomorrow' : 'Planned Today'}
-          </h1>
+          <div className="mt-2.5 flex items-center justify-between gap-3">
+            <h1 className="min-w-0 truncate text-3xl font-semibold tracking-tight">
+              {todayDone ? 'Planned Tomorrow' : 'Planned Today'}
+            </h1>
+
+            <button
+              onClick={() => navigate(`/log/${target}?addPlan=1`)}
+              aria-label={`Add plan for ${formatDay(target)}`}
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-amber-500/30 bg-amber-500/12 px-3.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-500/20 active:scale-[0.98] dark:border-amber-400/25 dark:text-amber-300 dark:hover:bg-amber-400/20"
+            >
+              <Plus size={14} />
+              
+            </button>
+          </div>
 
           <div className="mt-5 space-y-2">
             {plans.slice(0, 5).map((plan) => planCard(plan))}
@@ -389,7 +386,7 @@ export default function MainPage() {
                 </p>
                 <button
                   className="mt-3.5 inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#191918] px-3.5 text-xs font-semibold text-[#FAF9F6] dark:bg-white dark:text-[#0B0D12]"
-                  onClick={() => navigate(`/log/${today}`)}
+                  onClick={() => navigate(`/log/${target}?addPlan=1`)}
                 >
                   <span>Plan Now</span>
                   <ArrowRight size={13} />
@@ -408,15 +405,160 @@ export default function MainPage() {
           </div>
 
           <button
-            onClick={() => navigate(`/log/${addDays(today, -1)}`)}
-            className="mt-3 min-h-[44px] w-full rounded-xl border border-[#E6E1D6] bg-white/85 text-sm font-medium shadow-2xs transition hover:bg-[#F1EFEA] active:scale-[0.99] dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.08]"
+            onClick={() => navigate(`/log/${today}`)}
+            className="mt-3 flex min-h-[44px] w-full items-center justify-between rounded-xl border border-[#E6E1D6] bg-white/85 px-4 text-sm font-semibold text-[#2F302D] shadow-2xs transition hover:bg-[#F1EFEA] active:scale-[0.99] dark:border-white/10 dark:bg-white/[0.04] dark:text-[#F3F4F6] dark:hover:bg-white/[0.08]"
           >
-            Add a Log
+            <span>{todayDone ? 'Modify Today’s Log' : 'Log Today'}</span>
+            <ArrowRight size={16} />
+          </button>
+
+        </div>
+        <div className="space-y-2.5">
+          <button
+            onClick={() => navigate('/tracks')}
+            className="flex min-h-[60px] w-full items-center gap-3.5 rounded-2xl border border-[#E6E1D6] bg-white/95 px-4 py-3 text-left shadow-[0_4px_14px_-6px_rgba(25,25,24,0.06)] transition hover:bg-[#F5F2EB] active:scale-[0.99] dark:border-white/10 dark:bg-gradient-to-b dark:from-[#171A23] dark:to-[#12141C] dark:shadow-none"
+          >
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-500/12 text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300">
+              <FolderKanban size={19} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <strong className="block truncate text-sm font-semibold">
+                Manage Tracks & Tasks
+              </strong>
+              <small className="block truncate text-xs text-[#63615C] dark:text-[#9CA3AF]">
+                Organize your projects and active tasks
+              </small>
+            </span>
+            <ChevronRight
+              size={16}
+              className="shrink-0 text-[#6B6A65] dark:text-[#8A8F98]"
+            />
           </button>
         </div>
       </section>
 
-      {/* SLIDE 2: LOGGING & WORKSPACE HUB */}
+      {/* SLIDE 2: STREAK & CALENDAR */}
+      <section ref={streakSlideRef} className={slide}>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -left-20 top-1/3 -z-10 h-72 w-72 rounded-full bg-amber-400/15 blur-3xl dark:bg-indigo-500/15"
+        />
+
+        <div className="flex flex-1 flex-col gap-3">
+          <div className="my-auto rounded-3xl border border-[#E6E1D6] bg-white/95 p-4 shadow-[0_8px_24px_-8px_rgba(25,25,24,0.07)] dark:border-white/10 dark:bg-gradient-to-b dark:from-[#171A23] dark:to-[#12141C] dark:shadow-none">
+            <p className="mb-3 text-center text-xs leading-5 text-[#6B6A65] dark:text-[#9CA3AF]">
+              Tap a date to edit logs for that day or set plans for the next day
+            </p>
+            <div className="flex items-center justify-between">
+              <button
+                aria-label="Previous month"
+                onClick={() =>
+                  setMonth(
+                    new Date(month.getFullYear(), month.getMonth() - 1, 1)
+                  )
+                }
+                className="grid min-h-[38px] min-w-[38px] place-items-center rounded-xl hover:bg-[#F3F0E8] dark:hover:bg-white/5"
+              >
+                <ChevronLeft size={19} />
+              </button>
+              <h2 className="text-base font-semibold">{labelMonth(month)}</h2>
+              <button
+                aria-label="Next month"
+                onClick={() =>
+                  setMonth(
+                    new Date(month.getFullYear(), month.getMonth() + 1, 1)
+                  )
+                }
+                className="grid min-h-[38px] min-w-[38px] place-items-center rounded-xl hover:bg-[#F3F0E8] dark:hover:bg-white/5"
+              >
+                <ChevronRight size={19} />
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-7 text-center text-[11px] font-bold text-[#6B6A65] dark:text-[#8A8F98]">
+              {'MTWTFSS'.split('').map((day, index) => (
+                <span key={`${day}-${index}`}>{day}</span>
+              ))}
+            </div>
+
+            <div className="mt-2 grid grid-cols-7 gap-y-1.5">
+              {monthCells.map((date, index) => {
+                if (!date) return <span key={`gap-${index}`} />;
+                const key = toLocalDateKey(date);
+                const info = dayInfo(key);
+                const future = key > today;
+                const isToday = key === today;
+                return (
+                  <button
+                    key={key}
+                    onClick={() => navigate(`/log/${key}`)}
+                    className={`mx-auto flex min-h-[38px] w-[38px] flex-col items-center justify-center rounded-full text-sm font-bold transition active:scale-95 ${info.logged
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300'
+                      : info.holiday
+                        ? 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
+                        : !future
+                          ? 'text-rose-600 hover:bg-rose-500/10 dark:text-rose-400'
+                          : 'text-[#6B6A65] opacity-55 hover:opacity-100 dark:text-[#9CA3AF]'
+                      } ${isToday ? 'ring-1.5 ring-[#191918] dark:ring-white/60' : ''}`}
+                  >
+                    <span>
+                      {info.logged ? (
+                        <Check size={16} strokeWidth={2.6} />
+                      ) : info.holiday ? (
+                        'H'
+                      ) : (
+                        date.getDate()
+                      )}
+                    </span>
+                    {future && info.planned && (
+                      <Circle className="mt-0.5 fill-current" size={3} />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 flex items-center justify-center gap-4 border-t border-[#ECE8DF] pt-3 text-[11px] text-[#63615C] dark:border-white/10 dark:text-[#9CA3AF]">
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
+                Logged
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-2 w-2 rounded-full bg-amber-500" />
+                Holiday (H)
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-2 w-2 rounded-full bg-rose-500" />
+                Missed
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="rounded-2xl border border-[#E6E1D6] bg-white/95 p-3.5 dark:border-white/10 dark:bg-gradient-to-b dark:from-[#171A23] dark:to-[#12141C]">
+              <small className="block text-xs text-[#63615C] dark:text-[#9CA3AF]">
+                Current Streak
+              </small>
+              <strong className="mt-1 block text-base font-semibold">
+                🔥 {streaks.currentStreak}{' '}
+                {streaks.currentStreak === 1 ? 'day' : 'days'}
+              </strong>
+            </div>
+            <div className="rounded-2xl border border-[#E6E1D6] bg-white/95 p-3.5 dark:border-white/10 dark:bg-gradient-to-b dark:from-[#171A23] dark:to-[#12141C]">
+              <small className="flex items-center gap-1 text-xs text-[#63615C] dark:text-[#9CA3AF]">
+                <Trophy size={12} className="text-amber-500" />
+                <span>Longest Streak</span>
+              </small>
+              <strong className="mt-1 block text-base font-semibold">
+                {streaks.longestStreak}{' '}
+                {streaks.longestStreak === 1 ? 'day' : 'days'}
+              </strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SLIDE 3: LOGGING & WORKSPACE HUB */}
       <section className={slide}>
         <div
           aria-hidden="true"
@@ -498,127 +640,6 @@ export default function MainPage() {
         </div>
       </section>
 
-      {/* SLIDE 3: STREAK & CALENDAR */}
-      <section ref={streakSlideRef} className={slide}>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -left-20 top-1/3 -z-10 h-72 w-72 rounded-full bg-amber-400/15 blur-3xl dark:bg-indigo-500/15"
-        />
-
-        <div className="flex flex-1 flex-col gap-3">
-          <div className="my-auto rounded-3xl border border-[#E6E1D6] bg-white/95 p-4 shadow-[0_8px_24px_-8px_rgba(25,25,24,0.07)] dark:border-white/10 dark:bg-gradient-to-b dark:from-[#171A23] dark:to-[#12141C] dark:shadow-none">
-            <p className="mb-3 text-center text-xs leading-5 text-[#6B6A65] dark:text-[#9CA3AF]">
-              Tap a date to edit logs for that day or set plans for the next day
-            </p>
-            <div className="flex items-center justify-between">
-              <button
-                aria-label="Previous month"
-                onClick={() =>
-                  setMonth(
-                    new Date(month.getFullYear(), month.getMonth() - 1, 1)
-                  )
-                }
-                className="grid min-h-[38px] min-w-[38px] place-items-center rounded-xl hover:bg-[#F3F0E8] dark:hover:bg-white/5"
-              >
-                <ChevronLeft size={19} />
-              </button>
-              <h2 className="text-base font-semibold">{labelMonth(month)}</h2>
-              <button
-                aria-label="Next month"
-                onClick={() =>
-                  setMonth(
-                    new Date(month.getFullYear(), month.getMonth() + 1, 1)
-                  )
-                }
-                className="grid min-h-[38px] min-w-[38px] place-items-center rounded-xl hover:bg-[#F3F0E8] dark:hover:bg-white/5"
-              >
-                <ChevronRight size={19} />
-              </button>
-            </div>
-
-            <div className="mt-4 grid grid-cols-7 text-center text-[11px] font-bold text-[#6B6A65] dark:text-[#8A8F98]">
-              {'MTWTFSS'.split('').map((day, index) => (
-                <span key={`${day}-${index}`}>{day}</span>
-              ))}
-            </div>
-
-            <div className="mt-2 grid grid-cols-7 gap-y-1.5">
-              {monthCells.map((date, index) => {
-                if (!date) return <span key={`gap-${index}`} />;
-                const key = toLocalDateKey(date);
-                const info = dayInfo(key);
-                const future = key > today;
-                const isToday = key === today;
-                return (
-                  <button
-                    key={key}
-                    onClick={() => navigate(`/log/${key}`)}
-                    className={`mx-auto flex min-h-[38px] w-[38px] flex-col items-center justify-center rounded-full text-sm font-bold transition active:scale-95 ${
-                      info.logged
-                        ? 'bg-emerald-500/15 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300'
-                        : info.holiday
-                          ? 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
-                          : !future
-                            ? 'text-rose-600 hover:bg-rose-500/10 dark:text-rose-400'
-                            : 'text-[#6B6A65] opacity-55 hover:opacity-100 dark:text-[#9CA3AF]'
-                    } ${isToday ? 'ring-1.5 ring-[#191918] dark:ring-white/60' : ''}`}
-                  >
-                    <span>
-                      {info.logged ? (
-                        <Check size={16} strokeWidth={2.6} />
-                      ) : info.holiday ? (
-                        'H'
-                      ) : (
-                        date.getDate()
-                      )}
-                    </span>
-                    {future && info.planned && (
-                      <Circle className="mt-0.5 fill-current" size={3} />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-4 flex items-center justify-center gap-4 border-t border-[#ECE8DF] pt-3 text-[11px] text-[#63615C] dark:border-white/10 dark:text-[#9CA3AF]">
-              <span className="flex items-center gap-1">
-                <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
-                Logged
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="inline-block h-2 w-2 rounded-full bg-amber-500" />
-                Holiday (H)
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="inline-block h-2 w-2 rounded-full bg-rose-500" />
-                Missed
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-2xl border border-[#E6E1D6] bg-white/95 p-3.5 dark:border-white/10 dark:bg-gradient-to-b dark:from-[#171A23] dark:to-[#12141C]">
-              <small className="block text-xs text-[#63615C] dark:text-[#9CA3AF]">
-                Current Streak
-              </small>
-              <strong className="mt-1 block text-base font-semibold">
-                🔥 {streaks.currentStreak}{' '}
-                {streaks.currentStreak === 1 ? 'day' : 'days'}
-              </strong>
-            </div>
-            <div className="rounded-2xl border border-[#E6E1D6] bg-white/95 p-3.5 dark:border-white/10 dark:bg-gradient-to-b dark:from-[#171A23] dark:to-[#12141C]">
-              <small className="flex items-center gap-1 text-xs text-[#63615C] dark:text-[#9CA3AF]">
-                <Trophy size={12} className="text-amber-500" />
-                <span>Longest Streak</span>
-              </small>
-              <strong className="mt-1 block text-base font-semibold">
-                {streaks.longestStreak}{' '}
-                {streaks.longestStreak === 1 ? 'day' : 'days'}
-              </strong>
-            </div>
-          </div>
-        </div>
-      </section>
 
       {/* SLIDE 4: FOOTER */}
       <section className={`${slide} items-center justify-center`}>
@@ -636,7 +657,7 @@ export default function MainPage() {
         >
           <div
             onClick={(event) => event.stopPropagation()}
-            className="relative w-full max-w-[385px] overflow-hidden rounded-3xl border border-[#E6E1D6] bg-[#FAF8F4] p-5 shadow-2xl dark:border-white/15 dark:bg-[#141720]"
+            className="relative max-h-[90dvh] w-full max-w-[385px] overflow-y-auto rounded-3xl border border-[#E6E1D6] bg-[#FAF8F4] p-5 shadow-2xl dark:border-white/15 dark:bg-[#141720]"
           >
             <div
               aria-hidden="true"
@@ -656,8 +677,8 @@ export default function MainPage() {
                 </h2>
                 <p className="mt-1 text-xs leading-5 text-[#63615C] dark:text-[#9CA3AF]">
                   {!hasAnyLogs
-                    ? 'Welcome! Here is the simple 3-step loop to get started:'
-                    : 'Your calm daily loop for logging work and planning tomorrow:'}
+                    ? 'Welcome! Here is the simple 4-step loop to get started:'
+                    : 'Your calm daily loop for logging work and planning ahead:'}
                 </p>
               </div>
               <button

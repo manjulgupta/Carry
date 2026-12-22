@@ -7,8 +7,8 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import BottomSheet from '../components/BottomSheet';
 import CommonFooter from '../components/CommonFooter';
 import PageHeader from '../components/PageHeader';
@@ -169,7 +169,8 @@ export default function LogPage() {
   const [logSheet, setLogSheet] = useState<LogEntry | null>(null);
   const [planEdit, setPlanEdit] = useState<PlanEntry | null>(null);
   const [addingLog, setAddingLog] = useState(false);
-  const [addingPlan, setAddingPlan] = useState(false);
+  const [planTargetDate, setPlanTargetDate] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [selectedTask, setSelectedTask] = useState('');
   const [note, setNote] = useState('');
   const [actual, setActual] = useState('');
@@ -179,11 +180,22 @@ export default function LogPage() {
   const nextPlans = nextDay?.plans ?? [];
   const isHoliday = Boolean(day?.isHoliday);
 
-  const openNew = (kind: 'log' | 'plan') => {
+  // Home "Add Plan" links land here with ?addPlan=1 to open the plan sheet at once.
+  useEffect(() => {
+    if (searchParams.get('addPlan') !== '1') return;
+    setSelectedTask('');
+    setNote('');
+    setPlanTargetDate(date);
+    const next = new URLSearchParams(searchParams);
+    next.delete('addPlan');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, date]);
+
+  const openNew = (kind: 'log' | 'plan', targetDate = nextDate) => {
     setSelectedTask('');
     setNote('');
     if (kind === 'log') setAddingLog(true);
-    else setAddingPlan(true);
+    else setPlanTargetDate(targetDate);
   };
 
   const sheetPath = (entry: PlanEntry | LogEntry) =>
@@ -282,23 +294,36 @@ export default function LogPage() {
           <>
             {/* SECTION 1: FROM PLANS */}
             <section>
-              <div className="mb-2.5 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="grid h-7 w-7 place-items-center rounded-lg bg-indigo-500/15 text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-indigo-500/15 text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300">
                     <ClipboardList size={15} />
                   </span>
-                  <h2 className="text-base font-semibold">From Plans</h2>
+                  <h2 className="truncate text-base font-semibold">
+                    From Plans
+                  </h2>
+                  {plans.length > 0 && (
+                    <span
+                      title="Logged from plans"
+                      className="shrink-0 rounded-full bg-indigo-500/15 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300"
+                    >
+                      {
+                        plans.filter((p) =>
+                          logs.some((entry) => entry.fromPlanId === p.id)
+                        ).length
+                      }
+                      /{plans.length}
+                    </span>
+                  )}
                 </div>
-                {plans.length > 0 && (
-                  <span className="text-xs font-medium text-[#63615C] dark:text-[#9CA3AF]">
-                    {
-                      plans.filter((p) =>
-                        logs.some((entry) => entry.fromPlanId === p.id)
-                      ).length
-                    }
-                    /{plans.length} logged
-                  </span>
-                )}
+
+                <button
+                  onClick={() => openNew('plan', date)}
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-indigo-500/30 bg-indigo-500/12 px-3 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-400/30 dark:bg-indigo-400/12 dark:text-indigo-300"
+                >
+                  <Plus size={14} />
+                  <span>Add Plan</span>
+                </button>
               </div>
 
               <div className="space-y-2">
@@ -321,8 +346,9 @@ export default function LogPage() {
                   })
                 ) : (
                   <p className="rounded-2xl border border-dashed border-[#D8D3C8] bg-white/50 p-4 text-xs leading-5 text-[#63615C] dark:border-white/10 dark:bg-white/[0.02] dark:text-[#9CA3AF]">
-                    No plans were queued for this day. Add what you worked on
-                    directly under <strong>Logged</strong> below.
+                    No plans were queued for this day. Tap{' '}
+                    <strong>Add Plan</strong> above or add what you worked on
+                    under <strong>Logged</strong> below.
                   </p>
                 )}
               </div>
@@ -386,7 +412,7 @@ export default function LogPage() {
             </div>
 
             <button
-              onClick={() => openNew('plan')}
+              onClick={() => openNew('plan', nextDate)}
               className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl border border-amber-500/30 bg-amber-500/12 px-3 text-xs font-semibold text-amber-800 transition hover:bg-amber-500/20 dark:text-amber-300"
             >
               <Plus size={14} />
@@ -544,11 +570,15 @@ export default function LogPage() {
         )}
       </BottomSheet>
 
-      {/* SHEET 4: ADD PLAN FOR NEXT DAY */}
+      {/* SHEET 4: ADD PLAN (CURRENT OR NEXT DAY) */}
       <BottomSheet
-        open={addingPlan}
-        onClose={() => setAddingPlan(false)}
-        title="Plan next day"
+        open={Boolean(planTargetDate)}
+        onClose={() => setPlanTargetDate(null)}
+        title={
+          planTargetDate === date
+            ? `Add plan for ${formatDate(date)}`
+            : 'Plan next day'
+        }
       >
         <div className="space-y-4">
           <TaskSelector
@@ -557,7 +587,9 @@ export default function LogPage() {
             onManageTracks={goToTracks}
           />
           <label className="block text-sm font-semibold">
-            Where should tomorrow begin?
+            {planTargetDate === date
+              ? 'What is planned for this day?'
+              : 'Where should tomorrow begin?'}
             <textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -567,16 +599,17 @@ export default function LogPage() {
           </label>
           <div className="grid grid-cols-2 gap-2">
             <button
-              onClick={() => setAddingPlan(false)}
+              onClick={() => setPlanTargetDate(null)}
               className="min-h-[44px] rounded-xl border border-[#E6E1D6] text-sm font-medium dark:border-white/15"
             >
               Cancel
             </button>
             <button
-              disabled={!selectedTask}
+              disabled={!selectedTask || !planTargetDate}
               onClick={() => {
-                addPlan(nextDate, selectedTask, note);
-                setAddingPlan(false);
+                if (!planTargetDate) return;
+                addPlan(planTargetDate, selectedTask, note);
+                setPlanTargetDate(null);
               }}
               className="min-h-[44px] rounded-xl bg-[#191918] text-sm font-semibold text-[#FAF9F6] disabled:opacity-40 dark:bg-white dark:text-[#0B0D12]"
             >
